@@ -148,7 +148,7 @@ One file per recommendation or decision (`YYYY-MM-DD-<topic>_rev00.md`), saved o
 
 ## Exports (`exports/`)
 
-Agents packaged as standalone Claude skills for upload to a Claude account (Customize → Skills). Built with `python3 scripts/export_agent_skill.py <agent> <skill-name> <rev>`; see `exports/README.md`. Current: `marina-equities-analyst_rev00.zip`.
+Agents packaged as standalone Claude skills for upload to a Claude account (Customize → Skills). Built with `python3 scripts/export_agent_skill.py <agent> <skill-name> <rev>`; see `exports/README.md`. Current: `marina-equities-analyst_rev01.zip`.
 
 ## Conventions
 

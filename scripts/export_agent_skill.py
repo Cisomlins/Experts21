@@ -55,9 +55,15 @@ b = re.sub(r"skill `([\w-]+)`", r"skill [`\1`](skills/\1.md)", b)
 b = b.replace("(preloaded)", "(in `skills/`; read the relevant one before using it)")
 b = b.replace("full list in `CLAUDE.md`", "full list in `research/13-governance-security-limits_rev00.md`")
 
+# Claude.ai caps skill descriptions at 200 characters: use the one-line job only
+job = desc.split(". ")[0].rstrip(".") + "."
+short = f"{first}, {role} (Experts21). {job}"
+if len(short) > 200:
+    short = short[:197].rstrip() + "..."
+
 skill_md = f"""---
 name: {skill_name}
-description: "{first}, {role} from the Experts21 AI Family Office. {desc} Use when the user asks {first} or needs this expert's help."
+description: "{short}"
 ---
 
 > **Packaged from** `.claude/agents/{agent}.md` of the Experts21 project (a public academic project). Snapshot: rebuild with `python3 scripts/export_agent_skill.py {agent} {skill_name}` after changing the agent or its knowledge folder.

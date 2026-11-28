@@ -4,11 +4,11 @@ Each export packages one project agent as a standalone skill you can upload to a
 
 | Skill | Agent | Zip | Contents |
 |---|---|---|---|
-| `marina-equities-analyst` | Marina, Equities Analyst (`equities-analyst`) | [marina-equities-analyst_rev00.zip](marina-equities-analyst_rev00.zip) | `SKILL.md` (persona and instructions), 9 skills, knowledge folder (README + Palantir Q3 2026 10-Q, a public SEC filing), 7 research docs |
+| `marina-equities-analyst` | Marina, Equities Analyst (`equities-analyst`) | [marina-equities-analyst_rev01.zip](marina-equities-analyst_rev01.zip) (use this one) | `SKILL.md` (persona and instructions), 9 skills, knowledge folder (README + Palantir Q3 2026 10-Q, a public SEC filing), 7 research docs |
 
 ## How to use
-1. On GitHub, open the `.zip` and click the download button.
-2. In Claude: **Customize → Skills → Add → Upload skill**, and choose the zip.
+1. On GitHub, open the newest `.zip` and click the download button.
+2. In Claude (claude.ai): **Customize → Skills → "+" → Create skill → Upload a skill**, and choose the zip ([Claude help: using skills](https://support.claude.com/en/articles/12512180-using-skills-on-claude-ai)). Menu labels change over time; on Team or Enterprise plans, an owner may need to enable skills first.
 3. In any chat: "Marina, from your 10-Q, what drives Palantir's growth?", or attach a new filing.
 
 ## Rebuild after changes
@@ -19,6 +19,10 @@ python3 scripts/export_agent_skill.py equities-analyst marina-equities-analyst r
 ```
 
 Use a new rev number each time; the script never includes `knowledge/<agent>/private/`. To export another agent: `python3 scripts/export_agent_skill.py <agent-name> <firstname-role> rev00`.
+
+## Revision history
+- **rev01 (2026-11-28):** description shortened to 118 characters, because Claude.ai rejects skill descriptions longer than 200 ([Claude docs](https://claude.com/docs/skills/how-to)). Content otherwise unchanged.
+- **rev00:** first build; its 356-character description is too long for Claude.ai upload. Kept for history; do not upload.
 
 ## Before uploading
 Everything in the zip goes into your Claude account. Check the knowledge folder for anything you don't want there.
