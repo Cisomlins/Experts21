@@ -14,7 +14,7 @@ A web page where you can talk to any of the 31 experts, or ask the whole team. T
   4. **Rafael** (CIO) writes one combined memo, keeping the Risk verdict and the dissent visible. For questions that aren't decisions, Clara combines the answers instead.
 - **Office view** (default tab for "Ask the whole team"): a floor plan of the family office with one desk per agent, grouped by area. During a run, Clara's desk lights up while she plans; speech bubbles fly from her desk to each expert she briefs; working experts' monitors glow and scroll a live preview of their answer; findings fly to the checkers and then to whoever writes the final memo. Monitor screens change colour with status: **blue (animated) while working, green when done, amber for the final memo, red if a call fails**. The status bar at the top lists everyone in the run as clickable chips (● working, ✓ done), so on a phone you can jump straight to any desk. Click any desk or chip to read its brief and answer, or to chat with that expert. The **Report** tab shows the same run as text. Animations are skipped for users who ask their device to reduce motion.
 - **Stop** cancels a run at any time.
-- **Use the web** (checkbox under the message box, on by default, remembered in your browser): the expert you chat with, or the wave-1 specialists in a team run, may do up to 3 web searches and read up to 2 web pages each (SEC EDGAR, central banks, regulators…), and must list every URL in their sources. Checkers and the final memo don't search; they work from the specialists' findings. Untick it for faster, cheaper answers from the built-in documents only.
+- **Use the web** (checkbox under the message box, on by default, remembered in your browser): the expert you chat with, or the wave-1 specialists in a team run, may do up to 3 web searches and read up to 2 web pages each (SEC EDGAR, central banks, regulators…), and must list every URL in their sources. **Victor** (forensic analyst) may then open up to 2 of the pages the specialists cited, without searching, to check their key figures against the source. Risk, Red Team and the final memo don't use the web; they work from the findings. Progress lines in an answer show each real search or page read once; "Filtering results…" means the web tool is sorting what it found. Untick it for faster, cheaper answers from the built-in documents only.
 
 ## How each expert is built (at deploy time)
 `scripts/build-team.mjs` runs on every Netlify build and reads the repo:
@@ -66,7 +66,7 @@ npm install
 ```bash
 npm test
 ```
-`npm test` checks the function with a fake Claude client: password, missing key, model choice, fallbacks, caching and plan filtering. It costs nothing. For a full local run with real answers, install the Netlify CLI and run `netlify dev` from the repo root with `ANTHROPIC_API_KEY` set in your shell.
+`npm test` checks the function with a fake Claude client: password, missing key, model choice, fallbacks, caching, web tools, progress lines, Victor's source check and plan filtering. It costs nothing. For a full local run with real answers, install the Netlify CLI and run `netlify dev` from the repo root with `ANTHROPIC_API_KEY` set in your shell.
 
 ## Files
 | File | What it is |

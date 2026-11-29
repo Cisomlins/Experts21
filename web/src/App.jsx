@@ -156,10 +156,11 @@ export default function App() {
       const wave1 = await Promise.all(specialists.map((e, i) => run({ id: `w1-${i}`, agent: e.agent, brief: e.brief }, e.brief, web)));
       const findings = wave1.map((w) => `### ${who(w.agent)} (${w.agent})\n${clip(w.text)}`).join("\n\n");
 
-      // Wave 2: checkers in parallel, on the specialists' answers (no web: they check what was found).
+      // Wave 2: checkers in parallel, on the specialists' answers. With the web box ticked, the forensic
+      // analyst may open up to 2 pages the specialists cited (no searching); Risk and Red Team work offline.
       // Forensic check when the plan asked for one; Risk Officer + Red Team for material decisions.
       const tasks = {
-        "forensic-analyst": "Check the specialists' figures against the sources they cite: recompute key numbers, flag anything unsourced or inconsistent, and rate red / amber / green with evidence. Max ~400 words.",
+        "forensic-analyst": `Check the specialists' figures against the sources they cite: recompute key numbers, flag anything unsourced or inconsistent, and rate red / amber / green with evidence.${web ? " Open up to 2 of the cited primary sources to verify the most important figures." : ""} Max ~400 words.`,
         "risk-officer": "Give your risk sign-off: APPROVE / APPROVE WITH CONDITIONS / VETO, with reasons, key risk measures and conditions. Max ~400 words.",
         "red-team": "Argue against the emerging view: pre-mortem (top 5 failure reasons), the opposite case, ranked objections, re-check the key numbers, kill criteria. Max ~400 words.",
       };
@@ -168,7 +169,7 @@ export default function App() {
       const reviews = await Promise.all(wave2Agents.map((a, i) => {
         const planBrief = planCheckers.find((e) => e.agent === a)?.brief;
         const brief = `Question: ${question}\n\nPlan: ${plan.summary}\n${planBrief ? `\nYour brief from ${AGENTS.orchestrator.first}: ${planBrief}\n` : ""}\nSpecialist findings (separate agents):\n\n${findings}\n\nYour task: ${tasks[a]}`;
-        return run({ id: `w2-${i}`, agent: a, brief: `Review the specialists' findings. ${tasks[a]}` }, brief, false);
+        return run({ id: `w2-${i}`, agent: a, brief: `Review the specialists' findings. ${tasks[a]}` }, brief, web && a === "forensic-analyst" ? "verify" : false);
       }));
 
       // Wave 3: one combined answer

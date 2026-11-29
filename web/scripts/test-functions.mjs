@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { makeHandler } from "../netlify/functions/chat.mjs";
 
 const calls = [];
+let scriptedTools = null; // optional list of server tool names for the next streamed answer
 const fakeClient = {
   beta: { messages: { stream(params) {
     calls.push({ kind: "stream", params });
@@ -10,7 +11,7 @@ const fakeClient = {
     const searching = params.tools && params.messages.at(-1).role === "user"; // first round of a web answer
     return {
       async *[Symbol.asyncIterator]() {
-        if (searching) yield { type: "content_block_start", content_block: { type: "server_tool_use", name: "web_search" } };
+        if (searching) for (const name of scriptedTools || ["web_search"]) yield { type: "content_block_start", content_block: { type: "server_tool_use", name } };
         for (const w of words) yield { type: "content_block_delta", delta: { type: "text_delta", text: w } };
       },
       // A web answer pauses once (server-side pause_turn) and must be resumed.
@@ -90,6 +91,26 @@ await test("web on: newest web tools with caps, web note, progress line, and pau
   assert.match(text, /Searching the web/);
   assert.equal(calls.length, 2, "resumed once after pause_turn");
   assert.equal(calls[1].params.messages.at(-1).role, "assistant", "resume sends the partial assistant turn back");
+});
+await test("progress lines: repeats merged, code steps shown once as Filtering results", async () => {
+  scriptedTools = ["web_search", "code_execution", "code_execution", "web_search", "web_search", "code_execution", "web_fetch"];
+  const text = await (await post({ mode: "expert", agent: "equities-analyst", web: true, messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  scriptedTools = null;
+  assert.equal((text.match(/Searching the web/g) || []).length, 2);
+  assert.equal((text.match(/Filtering results/g) || []).length, 1);
+  assert.equal((text.match(/Reading a web page/g) || []).length, 1);
+});
+await test("web verify (checkers): fetch only, max 2 pages, source-check note", async () => {
+  calls.length = 0;
+  await (await post({ mode: "expert", agent: "forensic-analyst", web: "verify", messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  const p = calls[0].params;
+  assert.deepEqual(p.tools.map((x) => [x.name, x.max_uses]), [["web_fetch", 2]]);
+  assert.match(p.system[1].text, /Source check/);
+});
+await test("unknown web values are treated as off", async () => {
+  calls.length = 0;
+  await (await post({ mode: "expert", agent: "forensic-analyst", web: "yes", messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  assert.equal(calls[0].params.tools, undefined);
 });
 await test("web on for a Haiku agent uses the basic web tool versions", async () => {
   calls.length = 0;
