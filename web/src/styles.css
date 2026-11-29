@@ -68,6 +68,7 @@ button { font: inherit; cursor: pointer; }
 .composer button, .gate button { background: var(--accent); color: var(--accent-text); border: none; border-radius: 10px; padding: 0 18px; font-weight: 600; }
 .composer button:disabled { opacity: .5; cursor: default; }
 .composer .stop { background: var(--error); color: #fff; }
+.webtoggle { display: flex; gap: 6px; align-items: center; padding: 0 20px 2px; background: var(--panel); }
 footer { padding: 4px 20px 10px; background: var(--panel); }
 
 .gate { min-height: 100%; display: grid; place-items: center; padding: 16px; }
@@ -85,4 +86,5 @@ footer { padding: 4px 20px 10px; background: var(--panel); }
   .menu { background: none; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; color: inherit; }
   .head, .feed, .composer { padding-left: 16px; padding-right: 16px; }
   footer { padding: 4px 16px 10px; }
+  .webtoggle { padding: 0 16px 2px; align-items: flex-start; }
 }

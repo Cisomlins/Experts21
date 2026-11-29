@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import TEAM from "./team-public.json";
-import { askExpert, getConfig, getPlan, savePassword, savedPassword } from "./api.js";
+import { askExpert, getConfig, getPlan, savePassword, savedPassword, saveWeb, savedWeb } from "./api.js";
 
 const TEAM_ID = "__team__";
 const AGENTS = TEAM.agents;
 const REVIEWERS = ["risk-officer", "red-team"];
+const CHECKERS = ["forensic-analyst", ...REVIEWERS]; // run after the specialists, on their answers
 const CLIP = 10_000; // characters of each expert's answer passed to the next wave
 
 const md = (text) => ({ __html: DOMPurify.sanitize(marked.parse(text || "")) });
@@ -86,6 +87,7 @@ export default function App() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [web, setWeb] = useState(savedWeb());
   const abortRef = useRef(null);
   const endRef = useRef(null);
 
@@ -109,7 +111,7 @@ export default function App() {
       const list = [...c[selected]]; list[list.length - 1] = { role: "assistant", content }; return { ...c, [selected]: list };
     });
     try {
-      await askExpert(selected, history, password, ctrl.signal, setLast);
+      await askExpert(selected, history, password, ctrl.signal, setLast, web);
     } catch (e) {
       if (!handleAuthError(e)) setLast(e.name === "AbortError" ? "[Stopped.]" : `[Error: ${e.message}]`);
     }
@@ -121,10 +123,10 @@ export default function App() {
     const setStep = (sid, patch) => update((r) => ({ ...r, steps: r.steps.map((s) => (s.id === sid ? { ...s, ...patch } : s)) }));
     setRuns((rs) => [...rs, { id, question, plan: null, steps: [], error: "" }]);
     const ctrl = new AbortController(); abortRef.current = ctrl;
-    const run = async (step, content) => {
+    const run = async (step, content, useWeb = false) => {
       update((r) => ({ ...r, steps: [...r.steps, { ...step, status: "working", text: "" }] }));
       try {
-        const text = await askExpert(step.agent, [{ role: "user", content }], password, ctrl.signal, (t) => setStep(step.id, { text: t }));
+        const text = await askExpert(step.agent, [{ role: "user", content }], password, ctrl.signal, (t) => setStep(step.id, { text: t }), useWeb);
         setStep(step.id, { status: "done" });
         return { agent: step.agent, text };
       } catch (e) {
@@ -138,22 +140,26 @@ export default function App() {
       const plan = await getPlan(question, password, ctrl.signal);
       update((r) => ({ ...r, plan }));
 
-      // Wave 1: specialists in parallel
-      const wave1 = await Promise.all(plan.experts.map((e, i) => run({ id: `w1-${i}`, agent: e.agent, brief: e.brief }, e.brief)));
+      // Wave 1: specialists in parallel (they may use the web if the checkbox is on)
+      let specialists = plan.experts.filter((e) => !CHECKERS.includes(e.agent));
+      let planCheckers = plan.experts.filter((e) => CHECKERS.includes(e.agent));
+      if (!specialists.length) { specialists = planCheckers; planCheckers = []; }
+      const wave1 = await Promise.all(specialists.map((e, i) => run({ id: `w1-${i}`, agent: e.agent, brief: e.brief }, e.brief, web)));
       const findings = wave1.map((w) => `### ${who(w.agent)} (${w.agent})\n${clip(w.text)}`).join("\n\n");
 
-      // Wave 2: Risk Officer and Red Team in parallel, for material decisions
-      let reviews = [];
-      if (plan.decision) {
-        const tasks = {
-          "risk-officer": "Give your risk sign-off: APPROVE / APPROVE WITH CONDITIONS / VETO, with reasons, key risk measures and conditions. Max ~400 words.",
-          "red-team": "Argue against the emerging view: pre-mortem (top 5 failure reasons), the opposite case, ranked objections, re-check the key numbers, kill criteria. Max ~400 words.",
-        };
-        reviews = await Promise.all(REVIEWERS.map((a, i) => {
-          const brief = `Question: ${question}\n\nPlan: ${plan.summary}\n\nSpecialist findings (separate agents):\n\n${findings}\n\nYour task: ${tasks[a]}`;
-          return run({ id: `w2-${i}`, agent: a, brief: `Review the specialists' findings. ${tasks[a]}` }, brief);
-        }));
-      }
+      // Wave 2: checkers in parallel, on the specialists' answers (no web: they check what was found).
+      // Forensic check when the plan asked for one; Risk Officer + Red Team for material decisions.
+      const tasks = {
+        "forensic-analyst": "Check the specialists' figures against the sources they cite: recompute key numbers, flag anything unsourced or inconsistent, and rate red / amber / green with evidence. Max ~400 words.",
+        "risk-officer": "Give your risk sign-off: APPROVE / APPROVE WITH CONDITIONS / VETO, with reasons, key risk measures and conditions. Max ~400 words.",
+        "red-team": "Argue against the emerging view: pre-mortem (top 5 failure reasons), the opposite case, ranked objections, re-check the key numbers, kill criteria. Max ~400 words.",
+      };
+      const wave2Agents = [...new Set([...planCheckers.map((e) => e.agent), ...(plan.decision ? REVIEWERS : [])])];
+      const reviews = await Promise.all(wave2Agents.map((a, i) => {
+        const planBrief = planCheckers.find((e) => e.agent === a)?.brief;
+        const brief = `Question: ${question}\n\nPlan: ${plan.summary}\n${planBrief ? `\nYour brief from ${AGENTS.orchestrator.first}: ${planBrief}\n` : ""}\nSpecialist findings (separate agents):\n\n${findings}\n\nYour task: ${tasks[a]}`;
+        return run({ id: `w2-${i}`, agent: a, brief: `Review the specialists' findings. ${tasks[a]}` }, brief, false);
+      }));
 
       // Wave 3: one combined answer
       const synth = plan.decision ? "chief-investment-officer" : "orchestrator";
@@ -275,6 +281,10 @@ Do not invent findings the experts did not give. Research and education, not adv
           {busy ? <button className="stop" onClick={() => abortRef.current?.abort()}>Stop</button>
                 : <button onClick={send} disabled={!input.trim()}>Send</button>}
         </div>
+        <label className="webtoggle small">
+          <input type="checkbox" checked={web} onChange={(e) => { setWeb(e.target.checked); saveWeb(e.target.checked); }} />
+          Use the web <span className="muted">({isTeam ? "specialists may do up to 3 searches and read 2 pages each; checkers and the final memo work from their findings" : "up to 3 searches and 2 pages"}; slower and costs more)</span>
+        </label>
         <footer className="muted small">Research and education, not investment, legal or tax advice. Fictional example investor. Research dated 27–28 Nov 2026. Each answer is billed to the owner's API key.</footer>
       </main>
     </div>

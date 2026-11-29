@@ -22,8 +22,8 @@ export async function getPlan(question, password, signal) {
 }
 
 // Streams one expert's answer; calls onText with the full text so far. Returns the final text.
-export async function askExpert(agent, messages, password, signal, onText) {
-  const r = await fetch("/api/chat", { method: "POST", headers: headers(password), signal, body: JSON.stringify({ mode: "expert", agent, messages }) });
+export async function askExpert(agent, messages, password, signal, onText, web = false) {
+  const r = await fetch("/api/chat", { method: "POST", headers: headers(password), signal, body: JSON.stringify({ mode: "expert", agent, messages, web }) });
   if (!r.ok) throw Object.assign(new Error(await errorOf(r)), { status: r.status });
   const reader = r.body.getReader();
   const dec = new TextDecoder();
@@ -36,3 +36,8 @@ export async function askExpert(agent, messages, password, signal, onText) {
   }
   return text;
 }
+
+// Per-viewer convenience only: remember the "Use the web" checkbox.
+const WEB_KEY = "experts21-web";
+export const savedWeb = () => { try { return localStorage.getItem(WEB_KEY) !== "off"; } catch { return true; } };
+export const saveWeb = (on) => { try { localStorage.setItem(WEB_KEY, on ? "on" : "off"); } catch { /* ignore */ } };

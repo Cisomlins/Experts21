@@ -10,20 +10,21 @@ A web page where you can talk to any of the 31 experts, or ask the whole team. T
 - **Ask the whole team:** the same three waves as `/ask-the-team`, run from your browser one short call at a time:
   1. **Clara** (orchestrator) writes a plan, picks 2–5 specialists and writes each one's brief.
   2. The specialists answer **in parallel**. You see each brief and watch each answer stream in.
-  3. For material decisions, **Helena** (Risk Officer) and **Frank** (Red Team) review in parallel.
+  3. **Checkers run after the specialists, on their answers:** **Victor** (forensic analyst) when Clara asks for a fact-check, and, for material decisions, **Helena** (Risk Officer) and **Frank** (Red Team).
   4. **Rafael** (CIO) writes one combined memo, keeping the Risk verdict and the dissent visible. For questions that aren't decisions, Clara combines the answers instead.
 - **Stop** cancels a run at any time.
+- **Use the web** (checkbox under the message box, on by default, remembered in your browser): the expert you chat with, or the wave-1 specialists in a team run, may do up to 3 web searches and read up to 2 web pages each (SEC EDGAR, central banks, regulators…), and must list every URL in their sources. Checkers and the final memo don't search; they work from the specialists' findings. Untick it for faster, cheaper answers from the built-in documents only.
 
 ## How each expert is built (at deploy time)
 `scripts/build-team.mjs` runs on every Netlify build and reads the repo:
 - `.claude/agents/<name>.md`: the agent's instructions, model and personality.
 - `.claude/skills/<skill>/SKILL.md`: every skill the agent lists.
-- `knowledge/<name>/`: every file in the agent's knowledge folder. PDFs are converted to text, **capped at 100,000 characters per agent**, with a note where a document is cut.
+- `knowledge/<name>/`: every file in the agent's knowledge folder. PDFs are converted to text, **capped at 250,000 characters per agent for Sonnet and Haiku agents and 100,000 for Opus agents** (Opus costs more per character), with a note where a document is cut. Example: the 93-page Palantir 10-Q is 441,000 characters; Marina gets the statements and management discussion, not the long risk-factor section.
 - `docs/`: the research files the agent's instructions list, capped at 80,000 characters per agent.
 
 The result goes into `netlify/lib/team-data.mjs` (server only) and `src/team-public.json` (names and personalities for the page). Both are generated and git-ignored. **Every push to `main` rebuilds the site**, so a new knowledge document or an edited agent shows up after about a minute.
 
-**Limits in the app:** experts have no tools here: no web search, no code, no live data. They answer from their instructions, skills, knowledge folder and research docs (dated 27–28 Nov 2026), and say so. Answers are capped at memo length so each call fits Netlify's time limit.
+**Limits in the app:** no code execution and no file access. Without the web box ticked, experts answer only from their instructions, skills, knowledge folder and research docs (dated 27–28 Nov 2026), and say so. Answers are capped at memo length so each call fits Netlify's time limit.
 
 ## Deploy on Netlify (step by step)
 1. Go to [app.netlify.com](https://app.netlify.com) and sign in with GitHub. Click **Add new project → Import an existing project → GitHub**.
@@ -40,7 +41,9 @@ If you add or change a variable later: **Project configuration → Environment v
 ## Cost (estimates)
 Every answer is billed to your API key. Each expert's prompt is large (instructions, skills, knowledge and docs: about 15,000–50,000 tokens), and it is cached, so repeated questions to the same expert within a few minutes cost much less.
 - **One expert question:** roughly US$0.05–0.25 (Sonnet) or US$0.10–0.40 (Opus) on a cold cache.
-- **Ask the whole team:** about 5–8 calls, so roughly US$1–3 per run.
+- **Ask the whole team:** about 4–8 calls, so roughly US$1–3 per run.
+- **With "Use the web" on:** about US$0.01 per search plus the text read, so roughly US$0.05–0.30 more per expert that searches, and about US$1–3 more per team run.
+- **Who pays:** every answer is billed to the owner's API key, whoever is using the app. Set a monthly spend limit in the Claude Console (for example US$20–30) and share the app password only with people you trust.
 
 These are estimates, not measurements. Check the real numbers in the Claude Console under Usage after your first questions.
 
@@ -50,7 +53,7 @@ These are estimates, not measurements. Check the real numbers in the Claude Cons
 | "ANTHROPIC_API_KEY is not set" | Add the variable in Netlify, then trigger a new deploy |
 | "The API key … was rejected" | Check the key at platform.claude.com, then re-paste it in Netlify |
 | "Wrong password" | Re-enter it; it must match `APP_PASSWORD` exactly |
-| An answer stops mid-way | Netlify cut the call at its time limit. Ask a narrower question, or ask the expert directly instead of the whole team |
+| An answer stops mid-way | Netlify cut the call at its time limit; web research makes this more likely. Ask a narrower question, untick "Use the web", or ask the expert directly instead of the whole team |
 
 ## Run locally (optional)
 ```bash

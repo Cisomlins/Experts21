@@ -156,7 +156,7 @@ Agents packaged as standalone Claude skills for upload to a Claude account (Cust
 
 ## Web app (`web/`, deployed on Netlify)
 
-A React page to talk to any expert or the whole team. The only Claude API call is the Netlify Function `web/netlify/functions/chat.mjs` (key in Netlify's `ANTHROPIC_API_KEY`; visitors need `APP_PASSWORD`). Each build reads `.claude/`, `knowledge/` and `docs/` to rebuild every expert's prompt, so a push to `main` updates the app. Build settings are in `netlify.toml`; deploy steps in `web/README.md`.
+A React page to talk to any expert or the whole team. The only Claude API call is the Netlify Function `web/netlify/functions/chat.mjs` (key in Netlify's `ANTHROPIC_API_KEY`; visitors need `APP_PASSWORD`). Each build reads `.claude/`, `knowledge/` and `docs/` to rebuild every expert's prompt, so a push to `main` updates the app. A "Use the web" checkbox (on by default) lets the expert, or the wave-1 specialists in a team run, use Anthropic-hosted web search and fetch (max 3 searches and 2 pages each); checkers run after the specialists, on their answers. Build settings are in `netlify.toml`; deploy steps in `web/README.md`.
 
 ## Conventions
 

@@ -11,7 +11,8 @@ import { extractText, getDocumentProxy } from "unpdf";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = join(WEB, "..");
-const KNOWLEDGE_CAP = 100_000; // characters of knowledge-folder text per agent
+// characters of knowledge-folder text per agent: higher for Sonnet/Haiku (cheaper), lower for Opus
+const KNOWLEDGE_CAP = { opus: 100_000, sonnet: 250_000, haiku: 250_000 };
 const DOCS_CAP = 80_000;       // characters of research docs per agent
 
 const GROUPS = [
@@ -27,7 +28,7 @@ const GROUPS = [
 ];
 
 const APP_NOTE = `## Running inside the Experts21 web app
-- You have no tools here: no web search, no code execution, no file access. Everything you would normally read is included below: your knowledge folder, your skills and your research docs. Cite them by path, for example (knowledge/<agent>/<file>) or (docs/<file>).
+- You have no code execution and no file access here. Web search is available only when a note at the end of this prompt says web access is ON. Everything you would normally read is included below: your knowledge folder, your skills and your research docs. Cite them by path, for example (knowledge/<agent>/<file>) or (docs/<file>).
 - Where a skill says "compute with a tool", do the arithmetic carefully by hand, show the formula, and say it was not tool-checked.
 - Research and market snapshots are dated 27-28 November 2026; say so when timing matters, and say what should be refreshed.
 - The principal is a fictional example investor (public academic project). Research and education, not investment, legal or tax advice.
@@ -107,7 +108,7 @@ for (const [group, list] of GROUPS) {
       system: [
         a.body, APP_NOTE,
         `## Your skills\n${skills}`,
-        `## Your knowledge folder (knowledge/${name}/)${cap(k.parts, KNOWLEDGE_CAP, "knowledge")}`,
+        `## Your knowledge folder (knowledge/${name}/)${cap(k.parts, KNOWLEDGE_CAP[a.model] ?? 100_000, "knowledge")}`,
         `## Your research docs${docs.length ? cap(docs, DOCS_CAP, "research docs") : "\n(none listed)"}`,
       ].join("\n\n"),
     };

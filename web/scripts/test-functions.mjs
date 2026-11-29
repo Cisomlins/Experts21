@@ -7,9 +7,14 @@ const fakeClient = {
   beta: { messages: { stream(params) {
     calls.push({ kind: "stream", params });
     const words = ["Hello ", "from ", params.model];
+    const searching = params.tools && params.messages.at(-1).role === "user"; // first round of a web answer
     return {
-      async *[Symbol.asyncIterator]() { for (const w of words) yield { type: "content_block_delta", delta: { type: "text_delta", text: w } }; },
-      finalMessage: async () => ({ stop_reason: "end_turn" }),
+      async *[Symbol.asyncIterator]() {
+        if (searching) yield { type: "content_block_start", content_block: { type: "server_tool_use", name: "web_search" } };
+        for (const w of words) yield { type: "content_block_delta", delta: { type: "text_delta", text: w } };
+      },
+      // A web answer pauses once (server-side pause_turn) and must be resumed.
+      finalMessage: async () => ({ stop_reason: searching ? "pause_turn" : "end_turn", content: [{ type: "text", text: "partial" }] }),
     };
   } } },
   messages: { async parse(params) {
@@ -68,6 +73,28 @@ await test("Opus agent uses claude-opus-5-5; Haiku agent has no fallbacks", asyn
   await (await post({ mode: "expert", agent: "data-librarian", messages: [{ role: "user", content: "hi" }] }, "secret")).text();
   assert.equal(calls[0].params.model, "claude-opus-5-5");
   assert.equal(calls[1].params.model, "claude-haiku-5-5"); assert.equal(calls[1].params.fallbacks, undefined);
+});
+await test("web off: no tools and no web note", async () => {
+  calls.length = 0;
+  await (await post({ mode: "expert", agent: "equities-analyst", messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  assert.equal(calls[0].params.tools, undefined); assert.equal(calls[0].params.system.length, 1);
+});
+await test("web on: newest web tools with caps, web note, progress line, and pause_turn is resumed", async () => {
+  calls.length = 0;
+  const r = await post({ mode: "expert", agent: "equities-analyst", web: true, messages: [{ role: "user", content: "hi" }] }, "secret");
+  const text = await r.text();
+  const p = calls[0].params;
+  assert.deepEqual(p.tools.map((x) => [x.type, x.max_uses]), [["web_search_20260209", 3], ["web_fetch_20260209", 2]]);
+  assert.match(p.system[1].text, /Web access is ON/);
+  assert.equal(p.system[0].cache_control.type, "ephemeral", "cached block unchanged");
+  assert.match(text, /Searching the web/);
+  assert.equal(calls.length, 2, "resumed once after pause_turn");
+  assert.equal(calls[1].params.messages.at(-1).role, "assistant", "resume sends the partial assistant turn back");
+});
+await test("web on for a Haiku agent uses the basic web tool versions", async () => {
+  calls.length = 0;
+  await (await post({ mode: "expert", agent: "data-librarian", web: true, messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  assert.deepEqual(calls[0].params.tools.map((x) => x.type), ["web_search_20250305", "web_fetch_20250910"]);
 });
 await test("plan drops unknown, duplicate and auto-added reviewer agents", async () => {
   const r = await post({ mode: "plan", question: "Move 20% from CDI to Treasuries?" }, "secret");
