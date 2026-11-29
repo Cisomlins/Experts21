@@ -1,0 +1,84 @@
+// Tests for netlify/functions/chat.mjs with a fake Claude client (no API key, no cost).
+import assert from "node:assert/strict";
+import { makeHandler } from "../netlify/functions/chat.mjs";
+
+const calls = [];
+const fakeClient = {
+  beta: { messages: { stream(params) {
+    calls.push({ kind: "stream", params });
+    const words = ["Hello ", "from ", params.model];
+    return {
+      async *[Symbol.asyncIterator]() { for (const w of words) yield { type: "content_block_delta", delta: { type: "text_delta", text: w } }; },
+      finalMessage: async () => ({ stop_reason: "end_turn" }),
+    };
+  } } },
+  messages: { async parse(params) {
+    calls.push({ kind: "parse", params });
+    return { parsed_output: { summary: "Bringing in macro and FX.", decision: true, experts: [
+      { agent: "macro-economist", brief: "b1" }, { agent: "not-an-agent", brief: "x" },
+      { agent: "risk-officer", brief: "dup" }, { agent: "fx-strategist", brief: "b2" }, { agent: "macro-economist", brief: "dup" },
+    ] } };
+  } },
+};
+const handler = makeHandler(() => fakeClient);
+const post = (body, pw) => handler(new Request("http://x/api/chat", {
+  method: "POST", headers: { "content-type": "application/json", "x-app-password": pw ?? "" }, body: JSON.stringify(body),
+}));
+let passed = 0;
+const test = async (name, fn) => { await fn(); passed++; console.log(`ok - ${name}`); };
+
+process.env.ANTHROPIC_API_KEY = "test-key";
+process.env.APP_PASSWORD = "secret";
+
+await test("GET reports password required and key configured", async () => {
+  const r = await handler(new Request("http://x/api/chat"));
+  assert.deepEqual(await r.json(), { passwordRequired: true, keyConfigured: true });
+});
+await test("wrong or missing password is refused with 401", async () => {
+  assert.equal((await post({ mode: "plan", question: "q" }, "nope")).status, 401);
+  assert.equal((await post({ mode: "plan", question: "q" })).status, 401);
+});
+await test("missing API key gives a clear 500", async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  const r = await post({ mode: "expert", agent: "red-team", messages: [{ role: "user", content: "hi" }] }, "secret");
+  assert.equal(r.status, 500); assert.match((await r.json()).error, /ANTHROPIC_API_KEY/);
+  process.env.ANTHROPIC_API_KEY = "test-key";
+});
+await test("unknown agent and bad conversations are rejected", async () => {
+  assert.equal((await post({ mode: "expert", agent: "nobody", messages: [{ role: "user", content: "hi" }] }, "secret")).status, 400);
+  assert.equal((await post({ mode: "expert", agent: "red-team", messages: [] }, "secret")).status, 400);
+  assert.equal((await post({ mode: "expert", agent: "red-team", messages: [{ role: "assistant", content: "x" }] }, "secret")).status, 400);
+  assert.equal((await post({ mode: "expert", agent: "red-team", messages: [{ role: "user", content: "x".repeat(130000) }] }, "secret")).status, 400);
+});
+await test("expert answer streams; Sonnet agent uses claude-sonnet-5-5 with fallbacks and a cached system prompt", async () => {
+  calls.length = 0;
+  const r = await post({ mode: "expert", agent: "equities-analyst", messages: [{ role: "user", content: "hi" }] }, "secret");
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), "Hello from claude-sonnet-5-5");
+  const p = calls[0].params;
+  assert.equal(p.model, "claude-sonnet-5-5"); assert.equal(p.fallbacks, "default");
+  assert.deepEqual(p.betas, ["server-side-fallback-2026-07-01"]); assert.equal(p.output_config.effort, "low");
+  assert.equal(p.system[0].cache_control.type, "ephemeral");
+  assert.match(p.system[0].text, /Your name is \*\*Marina\*\*/);
+  assert.match(p.system[0].text, /Palantir/, "knowledge folder text (10-Q) is in the prompt");
+});
+await test("Opus agent uses claude-opus-5-5; Haiku agent has no fallbacks", async () => {
+  calls.length = 0;
+  await (await post({ mode: "expert", agent: "risk-officer", messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  await (await post({ mode: "expert", agent: "data-librarian", messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  assert.equal(calls[0].params.model, "claude-opus-5-5");
+  assert.equal(calls[1].params.model, "claude-haiku-5-5"); assert.equal(calls[1].params.fallbacks, undefined);
+});
+await test("plan drops unknown, duplicate and auto-added reviewer agents", async () => {
+  const r = await post({ mode: "plan", question: "Move 20% from CDI to Treasuries?" }, "secret");
+  assert.equal(r.status, 200);
+  const plan = await r.json();
+  assert.equal(plan.decision, true);
+  assert.deepEqual(plan.experts.map((e) => e.agent), ["macro-economist", "fx-strategist"]);
+});
+await test("no password needed when APP_PASSWORD is not set", async () => {
+  delete process.env.APP_PASSWORD;
+  const r = await post({ mode: "expert", agent: "red-team", messages: [{ role: "user", content: "hi" }] });
+  assert.equal(r.status, 200); await r.text();
+});
+console.log(`\n${passed} tests passed`);

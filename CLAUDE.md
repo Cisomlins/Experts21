@@ -154,6 +154,10 @@ Agents packaged as standalone Claude skills for upload to a Claude account (Cust
 
 `sdk/ask-marina.mjs` asks Marina (`equities-analyst`) a question with the Claude Agent SDK, loading her from `.claude/agents/`. `npm run check` proves she loads without a model call; real questions need `ANTHROPIC_API_KEY` in the environment (never in a file). See `sdk/README.md`.
 
+## Web app (`web/`, deployed on Netlify)
+
+A React page to talk to any expert or the whole team. The only Claude API call is the Netlify Function `web/netlify/functions/chat.mjs` (key in Netlify's `ANTHROPIC_API_KEY`; visitors need `APP_PASSWORD`). Each build reads `.claude/`, `knowledge/` and `docs/` to rebuild every expert's prompt, so a push to `main` updates the app. Build settings are in `netlify.toml`; deploy steps in `web/README.md`.
+
 ## Conventions
 
 - **Docs versioning:** never overwrite a doc. Save a new `_revNN` file and update `docs/README.md` to point to it.

@@ -1,0 +1,25 @@
+{
+  "name": "experts21-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "team": "node scripts/build-team.mjs",
+    "build": "node scripts/build-team.mjs && vite build",
+    "dev": "node scripts/build-team.mjs && vite",
+    "test": "node scripts/build-team.mjs && node scripts/test-functions.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "dompurify": "3.5.0",
+    "marked": "18.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.1.12"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.3.0",
+    "unpdf": "2.2.3",
+    "vite": "8.4.0"
+  },
+  "engines": { "node": ">=20" }
+}

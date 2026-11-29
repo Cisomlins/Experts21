@@ -1,0 +1,74 @@
+# Experts21 web app
+
+A web page where you can talk to any of the 31 experts, or ask the whole team. The page is a React app built with Vite. The only code that talks to Claude is a Netlify Function, `netlify/functions/chat.mjs`, so your API key stays on Netlify's servers and never reaches the browser.
+
+> Research and education, not investment, legal or tax advice. The "principal" is a fictional example investor (public academic project).
+
+## What it does
+- **Sidebar:** every agent, grouped as in `CLAUDE.md`, with first name, model badge (opus/sonnet/haiku), role and voice.
+- **One expert:** pick a name and chat. The header shows the expert's voice, working style and knowledge-folder files.
+- **Ask the whole team:** the same three waves as `/ask-the-team`, run from your browser one short call at a time:
+  1. **Clara** (orchestrator) writes a plan, picks 2–5 specialists and writes each one's brief.
+  2. The specialists answer **in parallel**. You see each brief and watch each answer stream in.
+  3. For material decisions, **Helena** (Risk Officer) and **Frank** (Red Team) review in parallel.
+  4. **Rafael** (CIO) writes one combined memo, keeping the Risk verdict and the dissent visible. For questions that aren't decisions, Clara combines the answers instead.
+- **Stop** cancels a run at any time.
+
+## How each expert is built (at deploy time)
+`scripts/build-team.mjs` runs on every Netlify build and reads the repo:
+- `.claude/agents/<name>.md`: the agent's instructions, model and personality.
+- `.claude/skills/<skill>/SKILL.md`: every skill the agent lists.
+- `knowledge/<name>/`: every file in the agent's knowledge folder. PDFs are converted to text, **capped at 100,000 characters per agent**, with a note where a document is cut.
+- `docs/`: the research files the agent's instructions list, capped at 80,000 characters per agent.
+
+The result goes into `netlify/lib/team-data.mjs` (server only) and `src/team-public.json` (names and personalities for the page). Both are generated and git-ignored. **Every push to `main` rebuilds the site**, so a new knowledge document or an edited agent shows up after about a minute.
+
+**Limits in the app:** experts have no tools here: no web search, no code, no live data. They answer from their instructions, skills, knowledge folder and research docs (dated 27–28 Nov 2026), and say so. Answers are capped at memo length so each call fits Netlify's time limit.
+
+## Deploy on Netlify (step by step)
+1. Go to [app.netlify.com](https://app.netlify.com) and sign in with GitHub. Click **Add new project → Import an existing project → GitHub**.
+2. Search for **Experts21** and pick it. If it isn't listed, click "Configure the Netlify app on GitHub" and give Netlify access to the repo.
+3. Give the project a name; it becomes your address, for example `experts21-familyoffice.netlify.app`. **Leave every build setting as it is.** `netlify.toml` at the repo root sets them: base `web`, build command `npm run build`, publish `dist`, functions `netlify/functions`, branch `main`.
+4. Under **Environment variables → Add environment variables → Add key/value pairs**, add:
+   - `ANTHROPIC_API_KEY` = your key from [platform.claude.com](https://platform.claude.com) → API keys. Tick **Contains secret values**.
+   - `APP_PASSWORD` = a password you choose. Also tick **Contains secret values**. Visitors must enter it before asking anything, so strangers can't spend your credit.
+5. Click **Deploy**, wait about a minute, then open your new address.
+6. Enter the password, pick an expert (for example Marina), and ask a short question.
+
+If you add or change a variable later: **Project configuration → Environment variables**, then **Deploys → Trigger deploy**.
+
+## Cost (estimates)
+Every answer is billed to your API key. Each expert's prompt is large (instructions, skills, knowledge and docs: about 15,000–50,000 tokens), and it is cached, so repeated questions to the same expert within a few minutes cost much less.
+- **One expert question:** roughly US$0.05–0.25 (Sonnet) or US$0.10–0.40 (Opus) on a cold cache.
+- **Ask the whole team:** about 5–8 calls, so roughly US$1–3 per run.
+
+These are estimates, not measurements. Check the real numbers in the Claude Console under Usage after your first questions.
+
+## Troubleshooting
+| What you see | Fix |
+|---|---|
+| "ANTHROPIC_API_KEY is not set" | Add the variable in Netlify, then trigger a new deploy |
+| "The API key … was rejected" | Check the key at platform.claude.com, then re-paste it in Netlify |
+| "Wrong password" | Re-enter it; it must match `APP_PASSWORD` exactly |
+| An answer stops mid-way | Netlify cut the call at its time limit. Ask a narrower question, or ask the expert directly instead of the whole team |
+
+## Run locally (optional)
+```bash
+cd web
+```
+```bash
+npm install
+```
+```bash
+npm test
+```
+`npm test` checks the function with a fake Claude client: password, missing key, model choice, fallbacks, caching and plan filtering. It costs nothing. For a full local run with real answers, install the Netlify CLI and run `netlify dev` from the repo root with `ANTHROPIC_API_KEY` set in your shell.
+
+## Files
+| File | What it is |
+|---|---|
+| `netlify/functions/chat.mjs` | The only code that calls Claude (models `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`; low effort; streamed; refusal fallbacks on Opus and Sonnet) |
+| `scripts/build-team.mjs` | Builds each expert's prompt from the repo at deploy time |
+| `scripts/test-functions.mjs` | Function tests with a fake client |
+| `src/App.jsx`, `src/api.js`, `src/styles.css` | The page |
+| `../netlify.toml` | Netlify build settings |

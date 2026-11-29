@@ -1,0 +1,164 @@
+// Netlify Function: the only place that talks to the Claude API. The API key stays here
+// (environment variable ANTHROPIC_API_KEY); the browser never sees it.
+//
+// POST /api/chat  { mode: "expert", agent, messages }      -> streams the expert's answer as plain text
+// POST /api/chat  { mode: "plan", question }                -> JSON plan from the orchestrator
+// GET  /api/chat                                            -> { passwordRequired, keyConfigured }
+// Header x-app-password must match APP_PASSWORD when that variable is set.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod/v4";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { timingSafeEqual } from "node:crypto";
+import TEAM from "../lib/team-data.mjs";
+
+export const config = { path: "/api/chat" };
+
+const MODEL_IDS = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
+const FALLBACK_OK = new Set(["claude-opus-5-5", "claude-sonnet-5-5"]); // server-side refusal fallbacks
+const MAX_TOKENS = 4000;          // memo-length answers keep each call inside Netlify's time limit
+const MAX_INPUT_CHARS = 120_000;  // per request, from the browser
+const PLANNABLE = Object.keys(TEAM).filter((n) => !["orchestrator", "agent-builder"].includes(n));
+
+const json = (status, body) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+function passwordOk(req) {
+  const expected = process.env.APP_PASSWORD;
+  if (!expected) return true;
+  const given = Buffer.from(req.headers.get("x-app-password") || "");
+  const want = Buffer.from(expected);
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+
+function systemFor(agent) {
+  // One cached block: the agent's instructions, skills, knowledge and docs never change between calls.
+  return [{ type: "text", text: TEAM[agent].system, cache_control: { type: "ephemeral" } }];
+}
+
+function cleanMessages(messages) {
+  if (!Array.isArray(messages) || !messages.length || messages.length > 40) return null;
+  const out = [];
+  let chars = 0;
+  for (const m of messages) {
+    if (!m || !["user", "assistant"].includes(m.role) || typeof m.content !== "string" || !m.content.trim()) return null;
+    chars += m.content.length;
+    out.push({ role: m.role, content: m.content });
+  }
+  if (chars > MAX_INPUT_CHARS || out.at(-1).role !== "user") return null;
+  return out;
+}
+
+function errorText(err) {
+  if (err instanceof Anthropic.AuthenticationError) return "The API key in Netlify (ANTHROPIC_API_KEY) was rejected.";
+  if (err instanceof Anthropic.RateLimitError) return "Rate limited by the Claude API. Wait a minute and try again.";
+  if (err instanceof Anthropic.BadRequestError) return `The Claude API rejected the request: ${err.message}`;
+  if (err instanceof Anthropic.APIError) return `Claude API error ${err.status ?? ""}: ${err.message}`;
+  return `Unexpected error: ${err?.message || err}`;
+}
+
+// --- plan: the orchestrator picks the experts and writes their briefs -------------------
+const PlanSchema = z.object({
+  summary: z.string(),
+  decision: z.boolean(),
+  experts: z.array(z.object({ agent: z.string(), brief: z.string() })),
+});
+
+async function plan(client, question) {
+  const roster = PLANNABLE.map((n) => `- ${n}: ${TEAM[n].description}`).join("\n");
+  const response = await client.messages.parse({
+    model: MODEL_IDS[TEAM.orchestrator.model] || MODEL_IDS.opus,
+    max_tokens: 4000,
+    output_config: { effort: "low", format: zodOutputFormat(PlanSchema) },
+    system: systemFor("orchestrator"),
+    messages: [{
+      role: "user",
+      content: `Plan how the team answers this question. Do not answer it yourself.
+
+Question: ${question}
+
+Return JSON with:
+- summary: 1-3 sentences, in your voice, saying which experts you are bringing in and why.
+- decision: true if this is a material decision (an allocation change, a purchase or sale, a structure, anything hard to undo); then risk-officer and red-team will review and chief-investment-officer will write the memo automatically, so do not list those three. False for explanations or research questions.
+- experts: the fewest specialists needed (2 to 5), each with a narrow brief that restates the full question, the facts given, labelled assumptions, and exactly what to return (max ~400 words, with sources and any "HANDOFF -> agent: question" lines). Each expert starts with no memory of this conversation.
+
+Choose only from these agent names:
+${roster}`,
+    }],
+  });
+  const p = response.parsed_output;
+  if (!p) throw new Error("The orchestrator did not return a valid plan.");
+  const seen = new Set();
+  p.experts = p.experts.filter((e) => PLANNABLE.includes(e.agent) && !seen.has(e.agent) && seen.add(e.agent))
+    .filter((e) => !(p.decision && ["risk-officer", "red-team", "chief-investment-officer"].includes(e.agent)))
+    .slice(0, 5);
+  if (!p.experts.length) throw new Error("The orchestrator did not pick any valid experts.");
+  return p;
+}
+
+// --- expert: stream one agent's answer -----------------------------------------------------
+function streamExpert(client, agent, messages) {
+  const model = MODEL_IDS[TEAM[agent].model] || MODEL_IDS.sonnet;
+  const params = {
+    model, max_tokens: MAX_TOKENS,
+    output_config: { effort: "low" },
+    system: systemFor(agent), messages,
+  };
+  if (FALLBACK_OK.has(model)) {
+    params.betas = ["server-side-fallback-2026-07-01"];
+    params.fallbacks = "default"; // if a model declines, the API retries on a fallback model
+  }
+  const enc = new TextEncoder();
+  return new ReadableStream({
+    async start(controller) {
+      try {
+        const stream = client.beta.messages.stream(params);
+        for await (const event of stream) {
+          if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+            controller.enqueue(enc.encode(event.delta.text));
+          }
+        }
+        const final = await stream.finalMessage();
+        if (final.stop_reason === "refusal") controller.enqueue(enc.encode("\n\n[The model declined to answer this request.]"));
+        if (final.stop_reason === "max_tokens") controller.enqueue(enc.encode("\n\n[Answer cut at the length limit.]"));
+      } catch (err) {
+        controller.enqueue(enc.encode(`\n\n[Error: ${errorText(err)}]`));
+      } finally {
+        controller.close();
+      }
+    },
+  });
+}
+
+// --- handler -------------------------------------------------------------------------------
+export function makeHandler(createClient = () => new Anthropic()) {
+  return async (req) => {
+    if (req.method === "GET") {
+      return json(200, { passwordRequired: Boolean(process.env.APP_PASSWORD), keyConfigured: Boolean(process.env.ANTHROPIC_API_KEY) });
+    }
+    if (req.method !== "POST") return json(405, { error: "Use POST." });
+    if (!passwordOk(req)) return json(401, { error: "Wrong or missing password." });
+    if (!process.env.ANTHROPIC_API_KEY) return json(500, { error: "ANTHROPIC_API_KEY is not set in Netlify's environment variables." });
+
+    let body;
+    try { body = await req.json(); } catch { return json(400, { error: "Invalid JSON." }); }
+    const client = createClient();
+
+    if (body.mode === "plan") {
+      const q = typeof body.question === "string" ? body.question.trim() : "";
+      if (!q || q.length > 8000) return json(400, { error: "Question missing or too long." });
+      try { return json(200, await plan(client, q)); } catch (err) { return json(502, { error: errorText(err) }); }
+    }
+    if (body.mode === "expert") {
+      if (!TEAM[body.agent]) return json(400, { error: "Unknown agent." });
+      const messages = cleanMessages(body.messages);
+      if (!messages) return json(400, { error: "Invalid or too-long conversation." });
+      return new Response(streamExpert(client, body.agent, messages), {
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
+    return json(400, { error: "Unknown mode." });
+  };
+}
+
+export default makeHandler();

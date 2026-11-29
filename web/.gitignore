@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# generated at build time from .claude/ and knowledge/ (see scripts/build-team.mjs)
+netlify/lib/team-data.mjs
+src/team-public.json
+.netlify/

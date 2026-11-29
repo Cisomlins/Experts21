@@ -1,0 +1,12 @@
+# Netlify reads this file, so no build settings need to be typed in the Netlify UI.
+[build]
+  base = "web"                      # the app lives in web/
+  command = "npm run build"         # builds the team data from the repo, then the React app
+  publish = "dist"                  # relative to web/
+  functions = "netlify/functions"   # relative to web/; holds the Claude API call
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"

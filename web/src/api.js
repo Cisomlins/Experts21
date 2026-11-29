@@ -1,0 +1,38 @@
+// Browser side of /api/chat. The API key never reaches the browser; only the optional app password does.
+const KEY = "experts21-password";
+export const savedPassword = () => { try { return sessionStorage.getItem(KEY) || ""; } catch { return ""; } };
+export const savePassword = (p) => { try { sessionStorage.setItem(KEY, p); } catch { /* private mode */ } };
+
+const headers = (password) => ({ "content-type": "application/json", "x-app-password": password || "" });
+
+export async function getConfig() {
+  const r = await fetch("/api/chat");
+  if (!r.ok) throw new Error(`Server not reachable (${r.status}).`);
+  return r.json();
+}
+
+async function errorOf(r) {
+  try { return (await r.json()).error || `Error ${r.status}`; } catch { return `Error ${r.status}`; }
+}
+
+export async function getPlan(question, password, signal) {
+  const r = await fetch("/api/chat", { method: "POST", headers: headers(password), signal, body: JSON.stringify({ mode: "plan", question }) });
+  if (!r.ok) throw Object.assign(new Error(await errorOf(r)), { status: r.status });
+  return r.json();
+}
+
+// Streams one expert's answer; calls onText with the full text so far. Returns the final text.
+export async function askExpert(agent, messages, password, signal, onText) {
+  const r = await fetch("/api/chat", { method: "POST", headers: headers(password), signal, body: JSON.stringify({ mode: "expert", agent, messages }) });
+  if (!r.ok) throw Object.assign(new Error(await errorOf(r)), { status: r.status });
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += dec.decode(value, { stream: true });
+    onText(text);
+  }
+  return text;
+}
