@@ -84,11 +84,31 @@ export default function Office({ run, busy, onChat, onShowReport }) {
     : run.finished ? "Done. Click any desk to read its work, or open the full report."
     : `${run.steps.filter((s) => s.status === "working").map((s) => AGENTS[s.agent].first).join(", ") || "The team"} at work…`;
 
+  // Everyone in this run, in order of appearance: quick links to their desks (handy on phones).
+  const inRun = run ? [...new Set([...(run.plan ? ["orchestrator"] : []), ...run.steps.map((s) => s.agent)])] : [];
+  const statusIcon = { working: "●", planning: "●", done: "✓", failed: "!", stopped: "■" };
+
   return (
     <div className="office">
       <div className="ticker">
-        <span>{ticker}</span>
-        {run?.finished && <button className="link" onClick={onShowReport}>Open the full report →</button>}
+        <div className="ticker-row">
+          <span>{ticker}</span>
+          {run?.finished && <button className="link" onClick={onShowReport}>Open the full report →</button>}
+        </div>
+        {inRun.length > 0 && (
+          <div className="chips" aria-label="Experts in this run">
+            {inRun.map((n) => {
+              const s = deskState(run, n);
+              return (
+                <button key={n} className={`chip chip-${s.status} ${s.final ? "chip-final" : ""}`} onClick={() => setOpen(n)}
+                  title={`Open ${AGENTS[n].first}'s desk`}>
+                  <span className="chip-icon" aria-hidden="true">{statusIcon[s.status] || "○"}</span>
+                  {AGENTS[n].first}{s.final ? " · memo" : ""}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
       <div className="floor" ref={floor}>
         {TEAM.groups.map((g) => (

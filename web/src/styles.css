@@ -156,3 +156,35 @@ footer { padding: 4px 20px 10px; background: var(--panel); }
 @media (prefers-reduced-motion: reduce) {
   .desk-working .screen, .desk-planning .screen { animation: none; }
 }
+
+/* ---------- Office: status colours and quick links ---------- */
+:root { --scr-work: #0f3a5c; --scr-work-2: #17608f; --scr-done: #0f4a2c; --scr-final: #5a3d0c; --scr-final-2: #8a5d12; --scr-fail: #5a1414; }
+.ticker { flex-direction: column; align-items: stretch; gap: 6px; }
+.ticker-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.chip:hover { border-color: var(--accent); }
+.chip-icon { font-size: 10px; }
+.chip-working .chip-icon, .chip-planning .chip-icon { color: #3aa0e8; animation: pulse 1.2s ease-in-out infinite; }
+.chip-done .chip-icon { color: var(--glow); }
+.chip-done { border-color: color-mix(in srgb, var(--glow) 55%, var(--line)); }
+.chip-final.chip-done { border-color: #f0b45c; }
+.chip-failed .chip-icon { color: var(--error); }
+/* monitor background by status: blue while working, green when done, amber for the memo, red on failure */
+.desk-working .screen, .desk-planning .screen {
+  background: linear-gradient(135deg, var(--scr-work), var(--scr-work-2), var(--scr-work)); background-size: 300% 300%;
+  animation: pulse 1.4s ease-in-out infinite, workbg 3s ease-in-out infinite;
+  box-shadow: 0 0 0 2px #3aa0e8, 0 0 18px #3aa0e8; }
+.desk-working .screen-text, .desk-planning .screen-text { color: #cfe9ff; }
+.desk-done .screen { background: var(--scr-done); box-shadow: 0 0 0 2px var(--glow), 0 0 10px color-mix(in srgb, var(--glow) 50%, transparent); }
+.desk-done .screen-text { color: #c9f5dc; }
+.desk-final.desk-working .screen { background: linear-gradient(135deg, var(--scr-final), var(--scr-final-2), var(--scr-final)); background-size: 300% 300%;
+  box-shadow: 0 0 0 2px #f0b45c, 0 0 20px #f0b45c; }
+.desk-final.desk-done .screen { background: var(--scr-final); box-shadow: 0 0 0 2px #f0b45c; }
+.desk-failed .screen { background: var(--scr-fail); box-shadow: 0 0 0 2px var(--error); }
+.state-working, .state-planning { color: #3aa0e8; }
+@keyframes workbg { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+@media (prefers-reduced-motion: reduce) {
+  .desk-working .screen, .desk-planning .screen, .chip-working .chip-icon, .chip-planning .chip-icon { animation: none; }
+}
