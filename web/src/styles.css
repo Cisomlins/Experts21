@@ -188,3 +188,8 @@ footer { padding: 4px 20px 10px; background: var(--panel); }
 @media (prefers-reduced-motion: reduce) {
   .desk-working .screen, .desk-planning .screen, .chip-working .chip-icon, .chip-planning .chip-icon { animation: none; }
 }
+
+/* About panel */
+.about a { color: var(--accent); }
+.about ul { padding-left: 18px; }
+.gate .link { display: block; margin: 10px auto 0; }

@@ -59,9 +59,30 @@ function TeamRun({ run }) {
   );
 }
 
+// ---------- about this project (visible without the password, for graders and visitors) ----------
+const REPO = "https://github.com/Cisomlins/Experts21";
+function About({ onClose }) {
+  return (
+    <aside className="drawer about" role="dialog" aria-label="About this project">
+      <div className="drawer-head"><strong>About this project</strong>
+        <button className="close" onClick={onClose} aria-label="Close">×</button></div>
+      <p><strong>Experts21</strong> is an AI family office: a team of {Object.keys(AGENTS).length} synthetic employees built with Claude Code for FAU ISM6427C, "Build a team of synthetic employees with Claude Code". Each expert has its own model, name, personality, skills and knowledge folder.</p>
+      <p>Ask one expert, or ask the whole team: Clara plans and briefs the specialists, they answer in parallel (optionally with web research), checkers review their work (forensic check, Risk Officer sign-off, Red Team dissent), and the CIO writes one combined memo.</p>
+      <h4>Version 1</h4>
+      <ul>
+        <li><a href={REPO} target="_blank" rel="noreferrer">GitHub repository</a> (agents in <code>.claude/agents/</code>, skills in <code>.claude/skills/</code>)</li>
+        <li><a href={`${REPO}/blob/main/docs/release-v1_rev00.md`} target="_blank" rel="noreferrer">Release notes</a>: build-team security review, tests and architecture</li>
+        <li><a href={`${REPO}/blob/main/docs/expert-roster_rev01.md`} target="_blank" rel="noreferrer">Expert roster</a> and <a href={`${REPO}/blob/main/docs/agent-brains_rev00.md`} target="_blank" rel="noreferrer">models and personalities</a></li>
+      </ul>
+      <p className="muted small">The principal is a fictional example investor; the app holds no personal data. Research and education, not investment, legal or tax advice. Answers are billed to the owner's API key, so the app is password-protected.</p>
+    </aside>
+  );
+}
+
 // ---------- password gate ----------
 function PasswordGate({ onDone, error }) {
   const [p, setP] = useState("");
+  const [about, setAbout] = useState(false);
   return (
     <div className="gate">
       <form onSubmit={(e) => { e.preventDefault(); onDone(p); }}>
@@ -70,7 +91,9 @@ function PasswordGate({ onDone, error }) {
         <input type="password" autoFocus placeholder="Password" value={p} onChange={(e) => setP(e.target.value)} />
         <button type="submit">Enter</button>
         {error && <div className="error">{error}</div>}
+        <button type="button" className="link" onClick={() => setAbout(true)}>About this project</button>
       </form>
+      {about && <About onClose={() => setAbout(false)} />}
     </div>
   );
 }
@@ -88,6 +111,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [web, setWeb] = useState(savedWeb());
   const [teamView, setTeamView] = useState("office"); // "office" (desks) or "report" (text)
+  const [about, setAbout] = useState(false);
   const abortRef = useRef(null);
   const endRef = useRef(null);
 
@@ -246,7 +270,8 @@ Do not invent findings the experts did not give. Research and education, not adv
   return (
     <div className="app">
       <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
-        <div className="brand"><strong>Experts21</strong><span className="muted">AI family office · 31 experts</span></div>
+        <div className="brand"><strong>Experts21</strong><span className="muted">AI family office · 31 experts</span>
+          <button className="link" onClick={() => setAbout(true)}>About this project</button></div>
         <button className={`item team ${isTeam ? "active" : ""}`} onClick={() => pick(TEAM_ID)}>
           <Avatar agent="orchestrator" />
           <span><span className="row"><strong>Ask the whole team</strong><Badge model={AGENTS.orchestrator.model} /></span>
@@ -309,6 +334,7 @@ Do not invent findings the experts did not give. Research and education, not adv
         </label>
         <footer className="muted small">Research and education, not investment, legal or tax advice. Fictional example investor. Research dated 27–28 Nov 2026. Each answer is billed to the owner's API key.</footer>
       </main>
+      {about && <About onClose={() => setAbout(false)} />}
     </div>
   );
 }
