@@ -112,7 +112,7 @@ await test("web on: newest web tools with caps, web note, progress line, and pau
   const r = await post({ mode: "expert", agent: "equities-analyst", web: true, messages: [{ role: "user", content: "hi" }] }, "secret");
   const text = await r.text();
   const p = calls[0].params;
-  assert.deepEqual(p.tools.map((x) => [x.type, x.max_uses]), [["web_search_20260209", 3], ["web_fetch_20260209", 2]]);
+  assert.deepEqual(p.tools.map((x) => [x.type, x.max_uses]), [["web_search_20260209", 3], ["web_fetch_20250910", 2]]);
   assert.equal(p.tools[1].max_content_tokens, 40_000, "long filings are cut to keep cost down");
   assert.match(p.system[1].text, /Web access is ON/);
   assert.equal(p.system[0].cache_control.type, "ephemeral", "cached block unchanged");
@@ -139,6 +139,19 @@ await test("failed searches and page reads are shown with the reason", async () 
   assert.match(text, /Search failed: limit for this answer reached/);
   assert.match(text, /Page read failed: that address was not in the search results/);
   assert.equal((text.match(/failed/g) || []).length, 2, "successful results add no line");
+});
+await test("pages the tool actually opened are listed at the end of a web answer", async () => {
+  scriptedBlocks = [
+    { type: "web_fetch_tool_result", content: { type: "web_fetch_result", url: "https://www.sec.gov/q3.htm", content: {} } },
+    { type: "web_fetch_tool_result", content: { type: "web_fetch_tool_result_error", error_code: "url_not_accessible" } },
+  ];
+  const text = await (await post({ mode: "expert", agent: "equities-analyst", web: true, messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  scriptedBlocks = null;
+  assert.match(text, /_Pages the tool opened in this answer: https:\/\/www\.sec\.gov\/q3\.htm\._$/);
+  const plain = await (await post({ mode: "expert", agent: "equities-analyst", web: true, messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  assert.match(plain, /opened in this answer: none/);
+  const off = await (await post({ mode: "expert", agent: "equities-analyst", messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  assert.doesNotMatch(off, /Pages the tool opened/, "no line when web is off");
 });
 await test("web verify (checkers): fetch only, max 2 pages, source-check note", async () => {
   calls.length = 0;
@@ -177,6 +190,8 @@ await test("plan, web on: fact check first (max 2 basic searches, pause_turn res
   const plan = JSON.parse(await (await post({ mode: "plan", question: "SpaceX run rate?", web: true }, "secret")).text());
   assert.deepEqual(calls.map((c) => c.kind), ["create", "create", "parse"]);
   assert.deepEqual(calls[0].params.tools, [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }]);
+  assert.match(calls[0].params.system[0].text, /Routing facts only: never include financial figures/);
+  assert.match(calls[0].params.system[0].text, /Routing facts only: never include financial figures/);
   assert.equal(calls[0].params.output_config.format, undefined, "fact check is plain text (citations are not allowed with structured outputs)");
   assert.equal(calls[2].params.tools, undefined, "structured plan call has no tools");
   assert.match(calls[2].params.messages[0].content, /Facts checked on the web just now[\s\S]*SPCX/);

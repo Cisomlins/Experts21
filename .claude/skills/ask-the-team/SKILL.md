@@ -23,6 +23,8 @@ Runs in the **main session** (not as a subagent), because only the main session 
 Restate the question in one line. List the facts given and the facts missing. If a missing fact is essential, state a labelled **Assumption** and carry on. You can't ask the user mid-run.
 
 ### 2. Route (skill `task-routing`)
+**Check routing facts first.** If the question names a company, fund or asset, use WebSearch to confirm whether it is publicly listed (ticker, exchange, IPO date), private, merged or delisted, with source URL and date. Never decide this from memory: training data can predate recent events (for example, SpaceX listed on Nasdaq as SPCX on 11 June 2026). Report routing facts only, never financial figures, results or guidance, and put them in every brief. If the web is unavailable, bring in both `equities-analyst` and `private-markets-analyst` and tell them to confirm the status first.
+
 Pick the fewest experts that cover the question, usually 3–6, from the table in `CLAUDE.md`. Typical routes:
 
 | Question type | Wave 1 experts |

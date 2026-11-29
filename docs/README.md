@@ -36,7 +36,7 @@
 
 **Using the team:** [how-to-talk-to-your-experts_rev01.md](how-to-talk-to-your-experts_rev01.md) shows how to ask one expert or the whole team, with four example prompts and the test runs (`/ask-the-team` runs the experts as separate agents).
 
-**Version 1 release:** [release-v1_rev01.md](release-v1_rev01.md) holds the v1 release notes, with the build team's security review, test results and architecture, plus the changes after v1.0 and the v2 backlog. [rev00](release-v1_rev00.md) matches the `v1.0` tag.
+**Version 1 release:** [release-v1_rev02.md](release-v1_rev02.md) holds the v1 release notes, with the build team's security review, test results and architecture, plus the changes after v1.0 and the v2 backlog. [rev00](release-v1_rev00.md) matches the `v1.0` tag.
 
 ## Points that apply across files
 

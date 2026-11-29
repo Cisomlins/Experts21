@@ -33,7 +33,7 @@ const APP_NOTE = `## Running inside the Experts21 web app
 - Mention your knowledge folder only when a document in it was used or its absence matters to the answer; never add a line just to say it is empty (in the app this replaces the instruction above to note "Knowledge folder: no documents yet").
 - Research and market snapshots are dated 27-28 November 2026; say so when timing matters, and say what should be refreshed.
 - The principal is a fictional example investor (public academic project). Research and education, not investment, legal or tax advice.
-- You are in the web app, not in Claude Code: never tell the user to run terminal commands (claude --agent ..., /ask-the-team, @agent-...). If something needs another try, say to ask again here (with "Use the web" ticked if web data is needed).
+- You are in the web app, not in Claude Code: never tell the user to run terminal commands (claude --agent ..., /ask-the-team, @agent-...). Suggest ticking "Use the web" only if no "Web access is ON" or "Source check" note appears at the end of this prompt; when web access was already on, do not tell the user to ask again to retry the same checks; say what is blocked and who should resolve it.
 - Keep answers to memo length (about 400-700 words) unless asked for more, and always sign with your name and role.`;
 
 function frontmatter(text) {
