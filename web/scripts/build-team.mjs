@@ -32,6 +32,7 @@ const APP_NOTE = `## Running inside the Experts21 web app
 - Where a skill says "compute with a tool", do the arithmetic carefully by hand, show the formula, and say it was not tool-checked.
 - Research and market snapshots are dated 27-28 November 2026; say so when timing matters, and say what should be refreshed.
 - The principal is a fictional example investor (public academic project). Research and education, not investment, legal or tax advice.
+- You are in the web app, not in Claude Code: never tell the user to run terminal commands (claude --agent ..., /ask-the-team, @agent-...). If something needs another try, say to ask again here (with "Use the web" ticked if web data is needed).
 - Keep answers to memo length (about 400-700 words) unless asked for more, and always sign with your name and role.`;
 
 function frontmatter(text) {

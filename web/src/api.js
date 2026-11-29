@@ -18,7 +18,9 @@ async function errorOf(r) {
 export async function getPlan(question, password, signal, web = false) {
   const r = await fetch("/api/chat", { method: "POST", headers: headers(password), signal, body: JSON.stringify({ mode: "plan", question, web }) });
   if (!r.ok) throw Object.assign(new Error(await errorOf(r)), { status: r.status });
-  return r.json();
+  const plan = JSON.parse(await r.text()); // streamed: leading spaces keep the connection open
+  if (plan.error) throw new Error(plan.error);
+  return plan;
 }
 
 // Streams one expert's answer; calls onText with the full text so far. Returns the final text.

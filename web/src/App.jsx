@@ -51,6 +51,7 @@ function TeamRun({ run }) {
           <div className="card-head"><Avatar agent="orchestrator" size={26} /><strong>{AGENTS.orchestrator.first}'s plan</strong>
             {run.plan.decision && <span className="pill">material decision: Risk + Red Team review</span>}</div>
           <div className="md" dangerouslySetInnerHTML={md(run.plan.summary)} />
+          {run.plan.facts && <><h4>Facts checked before routing</h4><div className="md" dangerouslySetInnerHTML={md(run.plan.facts)} /></>}
         </div>
       )}
       {run.steps.map((s) => <ExpertCard key={s.id} step={s} />)}
@@ -178,7 +179,9 @@ export default function App() {
       let planCheckers = plan.experts.filter((e) => CHECKERS.includes(e.agent));
       if (!specialists.length) { specialists = planCheckers; planCheckers = []; }
       say(specialists.map((e) => ["orchestrator", e.agent, e.brief]));
-      const wave1 = await Promise.all(specialists.map((e, i) => run({ id: `w1-${i}`, agent: e.agent, brief: e.brief }, e.brief, web)));
+      // Routing facts Clara checked on the web (listing status etc.) go to every expert with their sources.
+      const facts = plan.facts?.trim() ? `\n\nFacts ${AGENTS.orchestrator.first} checked on the web before routing (with sources):\n${plan.facts.trim()}` : "";
+      const wave1 = await Promise.all(specialists.map((e, i) => run({ id: `w1-${i}`, agent: e.agent, brief: e.brief }, e.brief + facts, web)));
       const findings = wave1.map((w) => `### ${who(w.agent)} (${w.agent})\n${clip(w.text)}`).join("\n\n");
 
       // Wave 2: checkers in parallel, on the specialists' answers. With the web box ticked, the forensic
@@ -193,7 +196,7 @@ export default function App() {
       say(wave2Agents.flatMap((a) => wave1.map((w) => [w.agent, a, `${AGENTS[w.agent].first}'s findings`])));
       const reviews = await Promise.all(wave2Agents.map((a, i) => {
         const planBrief = planCheckers.find((e) => e.agent === a)?.brief;
-        const brief = `Question: ${question}\n\nPlan: ${plan.summary}\n${planBrief ? `\nYour brief from ${AGENTS.orchestrator.first}: ${planBrief}\n` : ""}\nSpecialist findings (separate agents):\n\n${findings}\n\nYour task: ${tasks[a]}`;
+        const brief = `Question: ${question}\n\nPlan: ${plan.summary}${facts}\n${planBrief ? `\nYour brief from ${AGENTS.orchestrator.first}: ${planBrief}\n` : ""}\nSpecialist findings (separate agents):\n\n${findings}\n\nYour task: ${tasks[a]}`;
         return run({ id: `w2-${i}`, agent: a, brief: `Review the specialists' findings. ${tasks[a]}` }, brief, web && a === "forensic-analyst" ? "verify" : false);
       }));
 
@@ -204,7 +207,7 @@ export default function App() {
 
 Question: ${question}
 
-Plan: ${plan.summary}
+Plan: ${plan.summary}${facts}
 
 Findings from the experts (each ran as a separate agent):
 

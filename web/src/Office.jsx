@@ -134,7 +134,8 @@ export default function Office({ run, busy, onChat, onShowReport }) {
             <><h4>{st.final ? "Combined memo" : "Answer"}</h4>
               <DrawerText text={st.step.text} working={st.status === "working"} /></>
           ) : open === "orchestrator" && run?.plan ? (
-            <><h4>Plan</h4><p>{run.plan.summary}</p></>
+            <><h4>Plan</h4><p>{run.plan.summary}</p>
+              {run.plan.facts && <><h4>Facts checked before routing</h4><DrawerText text={run.plan.facts} /></>}</>
           ) : (
             <p className="muted">{a.description}</p>
           )}

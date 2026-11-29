@@ -4,6 +4,8 @@ import { makeHandler } from "../netlify/functions/chat.mjs";
 
 const calls = [];
 let scriptedTools = null; // optional list of server tool names for the next streamed answer
+let scriptedBlocks = null; // optional raw content blocks (e.g. tool errors) for the next streamed answer
+let planFails = false, factsFail = false;
 const fakeClient = {
   beta: { messages: { stream(params) {
     calls.push({ kind: "stream", params });
@@ -12,15 +14,24 @@ const fakeClient = {
     return {
       async *[Symbol.asyncIterator]() {
         if (searching) for (const name of scriptedTools || ["web_search"]) yield { type: "content_block_start", content_block: { type: "server_tool_use", name } };
+        if (searching) for (const block of scriptedBlocks || []) yield { type: "content_block_start", content_block: block };
         for (const w of words) yield { type: "content_block_delta", delta: { type: "text_delta", text: w } };
       },
       // A web answer pauses once (server-side pause_turn) and must be resumed.
       finalMessage: async () => ({ stop_reason: searching ? "pause_turn" : "end_turn", content: [{ type: "text", text: "partial" }] }),
     };
   } } },
-  messages: { async parse(params) {
+  messages: { async create(params) { // the fact check (plain text, web search)
+    calls.push({ kind: "create", params });
+    if (factsFail) throw new Error("search down");
+    // The first round pauses once (server-side pause_turn) and must be resumed.
+    if (params.messages.at(-1).role === "user") return { stop_reason: "pause_turn", content: [{ type: "text", text: "checking" }] };
+    return { stop_reason: "end_turn", content: [{ type: "text", text: "- SpaceX is listed: SPCX on Nasdaq since 2026-06-11 (https://www.nasdaq.com, read 2026-11-29)" }] };
+  },
+  async parse(params) {
     calls.push({ kind: "parse", params });
-    return { parsed_output: { summary: "Bringing in macro and FX.", decision: true, experts: [
+    if (planFails) throw new Error("boom");
+    return { stop_reason: "end_turn", parsed_output: { summary: "Bringing in macro and FX.", decision: true, experts: [
       { agent: "macro-economist", brief: "b1" }, { agent: "not-an-agent", brief: "x" },
       { agent: "risk-officer", brief: "dup" }, { agent: "fx-strategist", brief: "b2" }, { agent: "macro-economist", brief: "dup" },
     ] } };
@@ -78,7 +89,9 @@ await test("Opus agent uses claude-opus-5-5; Haiku agent has no fallbacks", asyn
 await test("web off: no tools and no web note", async () => {
   calls.length = 0;
   await (await post({ mode: "expert", agent: "equities-analyst", messages: [{ role: "user", content: "hi" }] }, "secret")).text();
-  assert.equal(calls[0].params.tools, undefined); assert.equal(calls[0].params.system.length, 1);
+  assert.equal(calls[0].params.tools, undefined); assert.equal(calls[0].params.system.length, 2);
+  assert.match(calls[0].params.system.at(-1).text, new RegExp(`Today is ${new Date().toISOString().slice(0, 10)}`));
+  assert.equal(calls[0].params.system.at(-1).cache_control, undefined, "date note is outside the cached block");
 });
 await test("web on: newest web tools with caps, web note, progress line, and pause_turn is resumed", async () => {
   calls.length = 0;
@@ -100,6 +113,18 @@ await test("progress lines: repeats merged, code steps shown once as Filtering r
   assert.equal((text.match(/Filtering results/g) || []).length, 1);
   assert.equal((text.match(/Reading a web page/g) || []).length, 1);
 });
+await test("failed searches and page reads are shown with the reason", async () => {
+  scriptedBlocks = [
+    { type: "web_search_tool_result", content: { type: "web_search_tool_result_error", error_code: "max_uses_exceeded" } },
+    { type: "web_fetch_tool_result", content: { type: "web_fetch_tool_result_error", error_code: "url_not_in_prior_context" } },
+    { type: "web_search_tool_result", content: [{ type: "web_search_result", url: "https://ok" }] },
+  ];
+  const text = await (await post({ mode: "expert", agent: "equities-analyst", web: true, messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  scriptedBlocks = null;
+  assert.match(text, /Search failed: limit for this answer reached/);
+  assert.match(text, /Page read failed: that address was not in the search results/);
+  assert.equal((text.match(/failed/g) || []).length, 2, "successful results add no line");
+});
 await test("web verify (checkers): fetch only, max 2 pages, source-check note", async () => {
   calls.length = 0;
   await (await post({ mode: "expert", agent: "forensic-analyst", web: "verify", messages: [{ role: "user", content: "hi" }] }, "secret")).text();
@@ -120,9 +145,40 @@ await test("web on for a Haiku agent uses the basic web tool versions", async ()
 await test("plan drops unknown, duplicate and auto-added reviewer agents", async () => {
   const r = await post({ mode: "plan", question: "Move 20% from CDI to Treasuries?" }, "secret");
   assert.equal(r.status, 200);
-  const plan = await r.json();
+  const plan = JSON.parse(await r.text()); // streamed: leading spaces, then JSON
   assert.equal(plan.decision, true);
   assert.deepEqual(plan.experts.map((e) => e.agent), ["macro-economist", "fx-strategist"]);
+});
+await test("plan, web off: no fact check, told not to assume listing status, facts empty", async () => {
+  calls.length = 0;
+  const plan = JSON.parse(await (await post({ mode: "plan", question: "SpaceX run rate?" }, "secret")).text());
+  assert.deepEqual(calls.map((c) => c.kind), ["parse"]);
+  assert.equal(calls[0].params.tools, undefined);
+  assert.match(calls[0].params.messages[0].content, /bring in both equities-analyst and private-markets-analyst/);
+  assert.equal(plan.facts, "");
+});
+await test("plan, web on: fact check first (max 2 basic searches, pause_turn resumed), then a tool-free structured plan", async () => {
+  calls.length = 0;
+  const plan = JSON.parse(await (await post({ mode: "plan", question: "SpaceX run rate?", web: true }, "secret")).text());
+  assert.deepEqual(calls.map((c) => c.kind), ["create", "create", "parse"]);
+  assert.deepEqual(calls[0].params.tools, [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }]);
+  assert.equal(calls[0].params.output_config.format, undefined, "fact check is plain text (citations are not allowed with structured outputs)");
+  assert.equal(calls[2].params.tools, undefined, "structured plan call has no tools");
+  assert.match(calls[2].params.messages[0].content, /Facts checked on the web just now[\s\S]*SPCX/);
+  assert.match(plan.facts, /SPCX/);
+});
+await test("plan, web on: a failed fact check still gives a plan, told the facts are unchecked", async () => {
+  calls.length = 0; factsFail = true;
+  const plan = JSON.parse(await (await post({ mode: "plan", question: "SpaceX run rate?", web: true }, "secret")).text());
+  factsFail = false;
+  assert.equal(plan.facts, "");
+  assert.match(calls.at(-1).params.messages[0].content, /fact check failed[\s\S]*bring in both/);
+});
+await test("plan errors arrive as { error } in the streamed body", async () => {
+  planFails = true;
+  const body = JSON.parse(await (await post({ mode: "plan", question: "x" }, "secret")).text());
+  planFails = false;
+  assert.match(body.error, /boom/);
 });
 await test("fails closed: every POST is refused when APP_PASSWORD is not set", async () => {
   delete process.env.APP_PASSWORD;
