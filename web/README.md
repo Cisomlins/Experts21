@@ -33,7 +33,7 @@ The result goes into `netlify/lib/team-data.mjs` (server only) and `src/team-pub
 3. Give the project a name; it becomes your address, for example `experts21-familyoffice.netlify.app`. **Leave every build setting as it is.** `netlify.toml` at the repo root sets them: base `web`, build command `npm run build`, publish `dist`, functions `netlify/functions`, branch `main`.
 4. Under **Environment variables → Add environment variables → Add key/value pairs**, add:
    - `ANTHROPIC_API_KEY` = your key from [platform.claude.com](https://platform.claude.com) → API keys. Tick **Contains secret values**.
-   - `APP_PASSWORD` = a password you choose. Also tick **Contains secret values**. Visitors must enter it before asking anything, so strangers can't spend your credit.
+   - `APP_PASSWORD` = a password you choose. Also tick **Contains secret values**. Visitors must enter it before asking anything, so strangers can't spend your credit. **If it is missing, the app stays locked** and refuses every question (it fails closed).
 5. Click **Deploy**, wait about a minute, then open your new address.
 6. Enter the password, pick an expert (for example Marina), and ask a short question.
 
@@ -54,6 +54,7 @@ These are estimates, not measurements. Check the real numbers in the Claude Cons
 | "ANTHROPIC_API_KEY is not set" | Add the variable in Netlify, then trigger a new deploy |
 | "The API key … was rejected" | Check the key at platform.claude.com, then re-paste it in Netlify |
 | "Wrong password" | Re-enter it; it must match `APP_PASSWORD` exactly |
+| "The app is locked" | `APP_PASSWORD` is not set: add it in Netlify, then trigger a new deploy |
 | An answer stops mid-way | Netlify cut the call at its time limit; web research makes this more likely. Ask a narrower question, untick "Use the web", or ask the expert directly instead of the whole team |
 
 ## Run locally (optional)
@@ -66,7 +67,7 @@ npm install
 ```bash
 npm test
 ```
-`npm test` checks the function with a fake Claude client: password, missing key, model choice, fallbacks, caching, web tools, progress lines, Victor's source check and plan filtering. It costs nothing. For a full local run with real answers, install the Netlify CLI and run `netlify dev` from the repo root with `ANTHROPIC_API_KEY` set in your shell.
+`npm test` checks the function with a fake Claude client: password (including the locked state when `APP_PASSWORD` is missing), missing key, model choice, fallbacks, caching, web tools, progress lines, Victor's source check and plan filtering. It costs nothing. For a full local run with real answers, install the Netlify CLI and run `netlify dev` from the repo root with `ANTHROPIC_API_KEY` and `APP_PASSWORD` set in your shell (never in a file; `.env*` files are git-ignored anyway).
 
 ## Files
 | File | What it is |

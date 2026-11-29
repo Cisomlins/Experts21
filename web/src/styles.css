@@ -192,4 +192,5 @@ footer { padding: 4px 20px 10px; background: var(--panel); }
 /* About panel */
 .about a { color: var(--accent); }
 .about ul { padding-left: 18px; }
-.gate .link { display: block; margin: 10px auto 0; }
+.gate .link { display: block; margin: 10px auto 0; background: none; color: var(--accent); padding: 4px 0; }
+.notice { color: var(--error); margin: 0; }

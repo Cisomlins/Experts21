@@ -6,7 +6,8 @@
 //                                                              web: "verify" lets a checker open at most 2 cited pages)
 // POST /api/chat  { mode: "plan", question }                -> JSON plan from the orchestrator
 // GET  /api/chat                                            -> { passwordRequired, keyConfigured }
-// Header x-app-password must match APP_PASSWORD when that variable is set.
+// Header x-app-password must match APP_PASSWORD. If APP_PASSWORD is not set, every POST is refused
+// (fail closed), so a missing variable can never open the app to strangers.
 
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
@@ -41,7 +42,6 @@ const json = (status, body) =>
 
 function passwordOk(req) {
   const expected = process.env.APP_PASSWORD;
-  if (!expected) return true;
   const given = Buffer.from(req.headers.get("x-app-password") || "");
   const want = Buffer.from(expected);
   return given.length === want.length && timingSafeEqual(given, want);
@@ -168,9 +168,10 @@ function streamExpert(client, agent, messages, web) {
 export function makeHandler(createClient = () => new Anthropic()) {
   return async (req) => {
     if (req.method === "GET") {
-      return json(200, { passwordRequired: Boolean(process.env.APP_PASSWORD), keyConfigured: Boolean(process.env.ANTHROPIC_API_KEY) });
+      return json(200, { passwordRequired: true, passwordConfigured: Boolean(process.env.APP_PASSWORD), keyConfigured: Boolean(process.env.ANTHROPIC_API_KEY) });
     }
     if (req.method !== "POST") return json(405, { error: "Use POST." });
+    if (!process.env.APP_PASSWORD) return json(503, { error: "APP_PASSWORD is not set in Netlify's environment variables, so the app is locked." });
     if (!passwordOk(req)) return json(401, { error: "Wrong or missing password." });
     if (!process.env.ANTHROPIC_API_KEY) return json(500, { error: "ANTHROPIC_API_KEY is not set in Netlify's environment variables." });
 

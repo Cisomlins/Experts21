@@ -4,3 +4,4 @@ dist/
 netlify/lib/team-data.mjs
 src/team-public.json
 .netlify/
+.env*

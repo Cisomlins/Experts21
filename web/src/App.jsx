@@ -88,6 +88,7 @@ function PasswordGate({ onDone, error }) {
       <form onSubmit={(e) => { e.preventDefault(); onDone(p); }}>
         <h1>Experts21 Family Office</h1>
         <p className="muted">This app spends the owner's API credit, so it is password-protected.</p>
+        <p className="notice small">Fictional data only: do not enter real personal data.</p>
         <input type="password" autoFocus placeholder="Password" value={p} onChange={(e) => setP(e.target.value)} />
         <button type="submit">Enter</button>
         {error && <div className="error">{error}</div>}
@@ -262,6 +263,7 @@ Do not invent findings the experts did not give. Research and education, not adv
 
   if (configError) return <div className="gate"><div className="error">Could not reach the server: {configError}</div></div>;
   if (!config) return <div className="gate muted">Loading…</div>;
+  if (config.passwordConfigured === false) return <div className="gate"><div className="error">The app is locked: the owner has not set APP_PASSWORD in Netlify.</div></div>;
   if (needGate) return <PasswordGate error={gateError} onDone={(p) => { savePassword(p); setPassword(p); setGateError(""); }} />;
 
   const pick = (id) => { setSelected(id); setMenuOpen(false); };
@@ -332,7 +334,7 @@ Do not invent findings the experts did not give. Research and education, not adv
           <input type="checkbox" checked={web} onChange={(e) => { setWeb(e.target.checked); saveWeb(e.target.checked); }} />
           Use the web <span className="muted">({isTeam ? "specialists may do up to 3 searches and read 2 pages each; checkers and the final memo work from their findings" : "up to 3 searches and 2 pages"}; slower and costs more)</span>
         </label>
-        <footer className="muted small">Research and education, not investment, legal or tax advice. Fictional example investor. Research dated 27–28 Nov 2026. Each answer is billed to the owner's API key.</footer>
+        <footer className="muted small"><strong className="notice">Fictional data only: do not enter real personal data</strong> (names, CPF/SSN, account numbers, holdings). Research and education, not investment, legal or tax advice. Fictional example investor. Research dated 27–28 Nov 2026. Each answer is billed to the owner's API key.</footer>
       </main>
       {about && <About onClose={() => setAbout(false)} />}
     </div>

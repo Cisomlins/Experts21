@@ -36,9 +36,9 @@ const test = async (name, fn) => { await fn(); passed++; console.log(`ok - ${nam
 process.env.ANTHROPIC_API_KEY = "test-key";
 process.env.APP_PASSWORD = "secret";
 
-await test("GET reports password required and key configured", async () => {
+await test("GET reports password required, password and key configured", async () => {
   const r = await handler(new Request("http://x/api/chat"));
-  assert.deepEqual(await r.json(), { passwordRequired: true, keyConfigured: true });
+  assert.deepEqual(await r.json(), { passwordRequired: true, passwordConfigured: true, keyConfigured: true });
 });
 await test("wrong or missing password is refused with 401", async () => {
   assert.equal((await post({ mode: "plan", question: "q" }, "nope")).status, 401);
@@ -124,9 +124,15 @@ await test("plan drops unknown, duplicate and auto-added reviewer agents", async
   assert.equal(plan.decision, true);
   assert.deepEqual(plan.experts.map((e) => e.agent), ["macro-economist", "fx-strategist"]);
 });
-await test("no password needed when APP_PASSWORD is not set", async () => {
+await test("fails closed: every POST is refused when APP_PASSWORD is not set", async () => {
   delete process.env.APP_PASSWORD;
-  const r = await post({ mode: "expert", agent: "red-team", messages: [{ role: "user", content: "hi" }] });
-  assert.equal(r.status, 200); await r.text();
+  calls.length = 0;
+  for (const pw of [undefined, "", "secret"]) {
+    const r = await post({ mode: "expert", agent: "red-team", messages: [{ role: "user", content: "hi" }] }, pw);
+    assert.equal(r.status, 503); assert.match((await r.json()).error, /APP_PASSWORD is not set/);
+  }
+  assert.equal(calls.length, 0, "no Claude call was made");
+  const g = await (await handler(new Request("http://x/api/chat"))).json();
+  assert.equal(g.passwordConfigured, false); assert.equal(g.passwordRequired, true);
 });
 console.log(`\n${passed} tests passed`);
