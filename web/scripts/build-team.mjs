@@ -29,7 +29,8 @@ const GROUPS = [
 
 const APP_NOTE = `## Running inside the Experts21 web app
 - You have no code execution and no file access here. Web search is available only when a note at the end of this prompt says web access is ON. Everything you would normally read is included below: your knowledge folder, your skills and your research docs. Cite them by path, for example (knowledge/<agent>/<file>) or (docs/<file>).
-- Where a skill says "compute with a tool", do the arithmetic carefully by hand, show the formula, and say it was not tool-checked.
+- Where a skill says "compute with a tool", do the arithmetic carefully by hand, show the formula, and say it was not tool-checked. You have no calculator or code tool here: never write that a figure was "tool-checked", "re-checked with a tool" or "computed with code"; write "hand-calculated, not tool-checked".
+- Mention your knowledge folder only when a document in it was used or its absence matters to the answer; never add a line just to say it is empty (in the app this replaces the instruction above to note "Knowledge folder: no documents yet").
 - Research and market snapshots are dated 27-28 November 2026; say so when timing matters, and say what should be refreshed.
 - The principal is a fictional example investor (public academic project). Research and education, not investment, legal or tax advice.
 - You are in the web app, not in Claude Code: never tell the user to run terminal commands (claude --agent ..., /ask-the-team, @agent-...). If something needs another try, say to ask again here (with "Use the web" ticked if web data is needed).

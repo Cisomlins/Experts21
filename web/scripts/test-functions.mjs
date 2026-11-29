@@ -26,7 +26,7 @@ const fakeClient = {
     if (factsFail) throw new Error("search down");
     // The first round pauses once (server-side pause_turn) and must be resumed.
     if (params.messages.at(-1).role === "user") return { stop_reason: "pause_turn", content: [{ type: "text", text: "checking" }] };
-    return { stop_reason: "end_turn", content: [{ type: "text", text: "- SpaceX is listed: SPCX on Nasdaq since 2026-06-11 (https://www.nasdaq.com, read 2026-11-29)" }] };
+    return { stop_reason: "end_turn", content: [{ type: "text", text: "- SpaceX is listed: SPCX on Nasdaq since 2026-06-11 (https://www.nasdaq.com, read 2026-11-29)\nUS_TICKERS: SPCX, ZZZZ" }] };
   },
   async parse(params) {
     calls.push({ kind: "parse", params });
@@ -37,7 +37,21 @@ const fakeClient = {
     ] } };
   } },
 };
-const handler = makeHandler(() => fakeClient);
+// Fake SEC: the ticker list and one company's submissions feed.
+const secCalls = [];
+let secDown = false;
+const fakeFetch = async (url, opts) => {
+  secCalls.push({ url, ua: opts?.headers?.["user-agent"] });
+  if (secDown) return { ok: false, status: 403 };
+  if (url.endsWith("company_tickers.json")) return { ok: true, json: async () => ({ 0: { cik_str: 1181412, ticker: "SPCX", title: "Space Exploration Technologies Corp" } }) };
+  if (url.includes("CIK0001181412.json")) return { ok: true, json: async () => ({ name: "Space Exploration Technologies Corp", filings: { recent: {
+    form: ["8-K", "10-Q", "8-K", "S-1"], items: ["5.02", "", "2.02,9.01", ""],
+    filingDate: ["2026-11-10", "2026-11-05", "2026-10-20", "2026-05-01"],
+    accessionNumber: ["0001-26-000004", "0001-26-000003", "0001-26-000002", "0001-26-000001"],
+    primaryDocument: ["a.htm", "q3.htm", "er.htm", "s1.htm"] } } }) };
+  return { ok: false, status: 404 };
+};
+const handler = makeHandler(() => fakeClient, fakeFetch);
 const post = (body, pw) => handler(new Request("http://x/api/chat", {
   method: "POST", headers: { "content-type": "application/json", "x-app-password": pw ?? "" }, body: JSON.stringify(body),
 }));
@@ -99,6 +113,7 @@ await test("web on: newest web tools with caps, web note, progress line, and pau
   const text = await r.text();
   const p = calls[0].params;
   assert.deepEqual(p.tools.map((x) => [x.type, x.max_uses]), [["web_search_20260209", 3], ["web_fetch_20260209", 2]]);
+  assert.equal(p.tools[1].max_content_tokens, 40_000, "long filings are cut to keep cost down");
   assert.match(p.system[1].text, /Web access is ON/);
   assert.equal(p.system[0].cache_control.type, "ephemeral", "cached block unchanged");
   assert.match(text, /Searching the web/);
@@ -166,6 +181,23 @@ await test("plan, web on: fact check first (max 2 basic searches, pause_turn res
   assert.equal(calls[2].params.tools, undefined, "structured plan call has no tools");
   assert.match(calls[2].params.messages[0].content, /Facts checked on the web just now[\s\S]*SPCX/);
   assert.match(plan.facts, /SPCX/);
+  assert.doesNotMatch(plan.facts, /US_TICKERS/, "ticker line is consumed, not shown");
+});
+await test("SEC links: CIK from the SEC ticker list, latest 10-Q and earnings 8-K (item 2.02), unknown tickers flagged", async () => {
+  secCalls.length = 0;
+  const plan = JSON.parse(await (await post({ mode: "plan", question: "SpaceX run rate?", web: true }, "secret")).text());
+  assert.match(plan.facts, /SEC CIK 1181412/);
+  assert.match(plan.facts, /Latest 10-Q, filed 2026-11-05: https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/1181412\/000126000003\/q3\.htm/);
+  assert.match(plan.facts, /Latest earnings 8-K, filed 2026-10-20: .*\/000126000002\/er\.htm/, "skips the newer non-earnings 8-K");
+  assert.match(plan.facts, /ZZZZ: not in the SEC ticker list/);
+  assert.ok(secCalls.every((c) => c.ua && !/@/.test(c.ua)), "default User-Agent sent, with no personal email");
+});
+await test("SEC down: the plan still works and says the lookup failed", async () => {
+  secDown = true;
+  const plan = JSON.parse(await (await post({ mode: "plan", question: "SpaceX run rate?", web: true }, "secret")).text());
+  secDown = false;
+  assert.match(plan.facts, /SPCX on Nasdaq/);
+  assert.match(plan.facts, /SEC lookup failed \(SEC returned 403/);
 });
 await test("plan, web on: a failed fact check still gives a plan, told the facts are unchecked", async () => {
   calls.length = 0; factsFail = true;
