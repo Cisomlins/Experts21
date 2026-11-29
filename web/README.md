@@ -12,6 +12,7 @@ A web page where you can talk to any of the 31 experts, or ask the whole team. T
   2. The specialists answer **in parallel**. You see each brief and watch each answer stream in.
   3. **Checkers run after the specialists, on their answers:** **Victor** (forensic analyst) when Clara asks for a fact-check, and, for material decisions, **Helena** (Risk Officer) and **Frank** (Red Team).
   4. **Rafael** (CIO) writes one combined memo, keeping the Risk verdict and the dissent visible. For questions that aren't decisions, Clara combines the answers instead.
+- **Office view** (default tab for "Ask the whole team"): a floor plan of the family office with one desk per agent, grouped by area. During a run, Clara's desk lights up while she plans; speech bubbles fly from her desk to each expert she briefs; working experts' monitors glow and scroll a live preview of their answer; findings fly to the checkers and then to whoever writes the final memo. Click any desk to read its brief and answer, or to chat with that expert. The **Report** tab shows the same run as text. Animations are skipped for users who ask their device to reduce motion.
 - **Stop** cancels a run at any time.
 - **Use the web** (checkbox under the message box, on by default, remembered in your browser): the expert you chat with, or the wave-1 specialists in a team run, may do up to 3 web searches and read up to 2 web pages each (SEC EDGAR, central banks, regulators…), and must list every URL in their sources. Checkers and the final memo don't search; they work from the specialists' findings. Untick it for faster, cheaper answers from the built-in documents only.
 
@@ -73,5 +74,6 @@ npm test
 | `netlify/functions/chat.mjs` | The only code that calls Claude (models `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`; low effort; streamed; refusal fallbacks on Opus and Sonnet) |
 | `scripts/build-team.mjs` | Builds each expert's prompt from the repo at deploy time |
 | `scripts/test-functions.mjs` | Function tests with a fake client |
-| `src/App.jsx`, `src/api.js`, `src/styles.css` | The page |
+| `src/App.jsx`, `src/api.js`, `src/md.js`, `src/styles.css` | The page |
+| `src/Office.jsx` | The office floor plan: desks, live monitors, flying speech bubbles, desk drawer |
 | `../netlify.toml` | Netlify build settings |

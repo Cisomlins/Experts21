@@ -15,8 +15,8 @@ async function errorOf(r) {
   try { return (await r.json()).error || `Error ${r.status}`; } catch { return `Error ${r.status}`; }
 }
 
-export async function getPlan(question, password, signal) {
-  const r = await fetch("/api/chat", { method: "POST", headers: headers(password), signal, body: JSON.stringify({ mode: "plan", question }) });
+export async function getPlan(question, password, signal, web = false) {
+  const r = await fetch("/api/chat", { method: "POST", headers: headers(password), signal, body: JSON.stringify({ mode: "plan", question, web }) });
   if (!r.ok) throw Object.assign(new Error(await errorOf(r)), { status: r.status });
   return r.json();
 }

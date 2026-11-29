@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { marked } from "marked";
-import DOMPurify from "dompurify";
 import TEAM from "./team-public.json";
+import Office from "./Office.jsx";
+import { md } from "./md.js";
 import { askExpert, getConfig, getPlan, savePassword, savedPassword, saveWeb, savedWeb } from "./api.js";
 
 const TEAM_ID = "__team__";
@@ -10,7 +10,6 @@ const REVIEWERS = ["risk-officer", "red-team"];
 const CHECKERS = ["forensic-analyst", ...REVIEWERS]; // run after the specialists, on their answers
 const CLIP = 10_000; // characters of each expert's answer passed to the next wave
 
-const md = (text) => ({ __html: DOMPurify.sanitize(marked.parse(text || "")) });
 const hue = (name) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const clip = (t) => (t.length > CLIP ? t.slice(0, CLIP) + "\n[... clipped for length]" : t);
 
@@ -88,11 +87,15 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [web, setWeb] = useState(savedWeb());
+  const [teamView, setTeamView] = useState("office"); // "office" (desks) or "report" (text)
   const abortRef = useRef(null);
   const endRef = useRef(null);
 
   useEffect(() => { getConfig().then(setConfig).catch((e) => setConfigError(e.message)); }, []);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [chats, runs, selected]);
+  useEffect(() => {
+    if (selected === TEAM_ID && teamView === "office") return; // the office floor stays put
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [chats, runs, selected, teamView]);
 
   const needGate = config?.passwordRequired && !password;
   const isTeam = selected === TEAM_ID;
@@ -121,7 +124,12 @@ export default function App() {
     const id = Date.now();
     const update = (fn) => setRuns((rs) => rs.map((r) => (r.id === id ? fn(r) : r)));
     const setStep = (sid, patch) => update((r) => ({ ...r, steps: r.steps.map((s) => (s.id === sid ? { ...s, ...patch } : s)) }));
-    setRuns((rs) => [...rs, { id, question, plan: null, steps: [], error: "" }]);
+    setRuns((rs) => [...rs, { id, question, plan: null, steps: [], messages: [], error: "", finished: false }]);
+    setTeamView("office");
+    // Speech bubbles between desks for the office view (label = a few words of what is passed on).
+    let mid = 0;
+    const say = (pairs) => update((r) => ({ ...r, messages: [...r.messages, ...pairs.map(([from, to, label], i) =>
+      ({ id: `${id}-${mid++}`, from, to, label: label.length > 42 ? label.slice(0, 40) + "…" : label, delay: i * 180 }))] }));
     const ctrl = new AbortController(); abortRef.current = ctrl;
     const run = async (step, content, useWeb = false) => {
       update((r) => ({ ...r, steps: [...r.steps, { ...step, status: "working", text: "" }] }));
@@ -137,13 +145,14 @@ export default function App() {
       }
     };
     try {
-      const plan = await getPlan(question, password, ctrl.signal);
+      const plan = await getPlan(question, password, ctrl.signal, web);
       update((r) => ({ ...r, plan }));
 
       // Wave 1: specialists in parallel (they may use the web if the checkbox is on)
       let specialists = plan.experts.filter((e) => !CHECKERS.includes(e.agent));
       let planCheckers = plan.experts.filter((e) => CHECKERS.includes(e.agent));
       if (!specialists.length) { specialists = planCheckers; planCheckers = []; }
+      say(specialists.map((e) => ["orchestrator", e.agent, e.brief]));
       const wave1 = await Promise.all(specialists.map((e, i) => run({ id: `w1-${i}`, agent: e.agent, brief: e.brief }, e.brief, web)));
       const findings = wave1.map((w) => `### ${who(w.agent)} (${w.agent})\n${clip(w.text)}`).join("\n\n");
 
@@ -155,6 +164,7 @@ export default function App() {
         "red-team": "Argue against the emerging view: pre-mortem (top 5 failure reasons), the opposite case, ranked objections, re-check the key numbers, kill criteria. Max ~400 words.",
       };
       const wave2Agents = [...new Set([...planCheckers.map((e) => e.agent), ...(plan.decision ? REVIEWERS : [])])];
+      say(wave2Agents.flatMap((a) => wave1.map((w) => [w.agent, a, `${AGENTS[w.agent].first}'s findings`])));
       const reviews = await Promise.all(wave2Agents.map((a, i) => {
         const planBrief = planCheckers.find((e) => e.agent === a)?.brief;
         const brief = `Question: ${question}\n\nPlan: ${plan.summary}\n${planBrief ? `\nYour brief from ${AGENTS.orchestrator.first}: ${planBrief}\n` : ""}\nSpecialist findings (separate agents):\n\n${findings}\n\nYour task: ${tasks[a]}`;
@@ -184,9 +194,11 @@ Format (Markdown):
 **Open questions for you:** decisions only the principal can make.
 **Proposed decision-journal entry:** pending, not saved until approved.
 Do not invent findings the experts did not give. Research and education, not advice.`;
+      say([...wave1, ...reviews].filter((w) => w.agent !== synth).map((w) => [w.agent, synth, w.agent === "risk-officer" || w.agent === "red-team" || w.agent === "forensic-analyst" ? `${AGENTS[w.agent].first}'s review` : `${AGENTS[w.agent].first}'s findings`]));
       await run({ id: "w3", agent: synth, brief: "Combine every expert's findings into one answer.", final: true }, brief);
+      update((r) => ({ ...r, finished: true }));
     } catch (e) {
-      if (!handleAuthError(e)) update((r) => ({ ...r, error: e.name === "AbortError" ? "Stopped." : e.message }));
+      if (!handleAuthError(e)) update((r) => ({ ...r, error: e.name === "AbortError" ? "Stopped." : e.message, finished: true }));
     }
   }
 
@@ -257,15 +269,24 @@ Do not invent findings the experts did not give. Research and education, not adv
       <main className="main">
         <div className="topbar"><button className="menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Experts list">☰ Experts</button></div>
         {header}
-        <div className="feed">
-          {isTeam && !runs.length && (
+        {isTeam && (
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected={teamView === "office"} className={teamView === "office" ? "on" : ""} onClick={() => setTeamView("office")}>Office</button>
+            <button role="tab" aria-selected={teamView === "report"} className={teamView === "report" ? "on" : ""} onClick={() => setTeamView("report")}>Report{runs.length ? ` (${runs.length})` : ""}</button>
+          </div>
+        )}
+        <div className={`feed ${isTeam && teamView === "office" ? "feed-office" : ""}`}>
+          {isTeam && teamView === "office" && (
+            <Office run={runs[runs.length - 1]} busy={busy} onChat={(a) => pick(a)} onShowReport={() => setTeamView("report")} />
+          )}
+          {isTeam && teamView === "report" && !runs.length && (
             <div className="empty muted">
               <p>Ask a question that spans several areas. For example:</p>
               <p>"Should the example investor move 20% of a R$10m portfolio from CDI to US Treasuries, given US$150k a year of USD spending?"</p>
               <p>"What would a Brazilian fiscal shock mean for an investor with BRL businesses and a CDI-heavy portfolio?"</p>
             </div>
           )}
-          {isTeam && runs.map((r) => <TeamRun key={r.id} run={r} />)}
+          {isTeam && teamView === "report" && runs.map((r) => <TeamRun key={r.id} run={r} />)}
           {!isTeam && !messages.length && <div className="empty muted">Ask {agent.first} a question. {agent.description}</div>}
           {!isTeam && messages.map((m, i) => (
             <div key={i} className={`bubble ${m.role}`}>
