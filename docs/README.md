@@ -36,6 +36,8 @@
 
 **Using the team:** [how-to-talk-to-your-experts_rev01.md](how-to-talk-to-your-experts_rev01.md) shows how to ask one expert or the whole team, with four example prompts and the test runs (`/ask-the-team` runs the experts as separate agents).
 
+**Version 1 release:** [release-v1_rev00.md](release-v1_rev00.md) holds the v1 release notes, with the build team's security review, test results and architecture.
+
 ## Points that apply across files
 
 1. **The principal's US tax status changes the advice.** As a Brazilian tax resident who is a US non-resident alien, US estate tax applies above US$60k of US-situs assets and dividends are withheld at 30%. If the principal becomes a US tax resident (green card or the substantial-presence test), worldwide income, FBAR/FATCA and PFIC rules apply. Files 02, 05, 06, 07 and 10 all flag this. It needs a professional answer before the tax agents are built.
