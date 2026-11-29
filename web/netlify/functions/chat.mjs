@@ -32,7 +32,8 @@ const MAX_CONTINUATIONS = 2;      // resumes after a server-side pause_turn (lon
 function webTools(model, mode = "full") {
   const newest = model !== MODEL_IDS.haiku;
   // max_content_tokens: long filings (a 10-Q is 100k+ tokens) are cut; the financial statements come first.
-  const pageRead = { type: "web_fetch_20250910", name: "web_fetch", max_uses: 2, max_content_tokens: 40_000 };
+  // 80,000 reaches the notes beyond Note 9 in a 10-Q, at a higher input cost per page read.
+  const pageRead = { type: "web_fetch_20250910", name: "web_fetch", max_uses: 2, max_content_tokens: 80_000 };
   if (mode === "verify") return [pageRead];
   return [{ type: newest ? "web_search_20260209" : "web_search_20250305", name: "web_search", max_uses: 3 }, pageRead];
 }
@@ -60,6 +61,19 @@ const TOOL_ERRORS = {
   request_too_large: "request too large",
   invalid_tool_input: "invalid request",
 };
+// The tool input (search query or page address) for a failure line: cut to 120 characters, and
+// made safe inside Markdown italics (newlines become spaces). The characters that start links, HTML or emphasis are
+// backslash-escaped, so the text renders as plain text: marked turns bare https:// addresses into links before it
+// applies escapes, which is why ":" is escaped too.
+function toolInputNote(name, input) {
+  const raw = name === "web_search" ? input?.query : name === "web_fetch" ? input?.url : undefined;
+  if (typeof raw !== "string" || !raw.trim()) return "";
+  let t = raw.replace(/\s+/g, " ").trim();
+  if (t.length > 120) t = t.slice(0, 120) + "…";
+  t = t.replace(/[\\_`*<>\[\]():~&|#@]/g, (c) => "\\" + c);
+  t = t.replace(/www\./gi, (m) => m.slice(0, -1) + "\\."); // marked also links bare www. addresses
+  return ` (${name === "web_search" ? "query" : "address"}: "${t}")`;
+}
 const PLANNABLE = Object.keys(TEAM).filter((n) => !["orchestrator", "agent-builder"].includes(n));
 
 const json = (status, body) =>
@@ -267,15 +281,30 @@ function streamExpert(client, agent, messages, web) {
         // also runs small code steps to filter results, shown once as "Filtering results".
         let lastLabel = "", filtered = false;
         const opened = []; // pages the page-read tool actually returned (for honest source labels)
+        const toolInputs = new Map(); // server_tool_use id -> { name, input }, to explain a failed result
         for (let round = 0; round <= MAX_CONTINUATIONS; round++) {
           const stream = client.beta.messages.stream(params);
+          const partials = new Map(); // block index -> { id, name, start, json } while its input streams in
           for await (const event of stream) {
             if (event.type === "content_block_start" && event.content_block.type === "server_tool_use") {
               const name = event.content_block.name;
+              if (event.content_block.id) {
+                partials.set(event.index, { id: event.content_block.id, name, start: event.content_block.input, json: "" });
+                toolInputs.set(event.content_block.id, { name, input: event.content_block.input });
+              }
               let label = name === "web_search" ? "Searching the web" : name === "web_fetch" ? "Reading a web page" : "Filtering results";
               if (label === "Filtering results") { if (filtered) label = ""; filtered = true; }
               if (label && label !== lastLabel) controller.enqueue(enc.encode(`\n\n_${label}…_\n\n`));
               if (label) lastLabel = label;
+            } else if (event.type === "content_block_delta" && event.delta.type === "input_json_delta") {
+              const part = partials.get(event.index);
+              if (part) part.json += event.delta.partial_json || "";
+            } else if (event.type === "content_block_stop" && partials.has(event.index)) {
+              const part = partials.get(event.index);
+              partials.delete(event.index);
+              if (part.json) {
+                try { toolInputs.set(part.id, { name: part.name, input: JSON.parse(part.json) }); } catch { /* bad JSON: no detail */ }
+              }
             } else if (event.type === "content_block_start" && event.content_block.type === "web_fetch_tool_result"
                        && event.content_block.content?.type === "web_fetch_result") {
               if (event.content_block.content.url && !opened.includes(event.content_block.content.url)) opened.push(event.content_block.content.url);
@@ -284,7 +313,9 @@ function streamExpert(client, agent, messages, web) {
               // A search or page read failed: say why, so the answer and the user can see it.
               const code = event.content_block.content.error_code;
               const what = event.content_block.type.startsWith("web_fetch") ? "Page read failed" : event.content_block.type.startsWith("web_search") ? "Search failed" : "Tool step failed";
-              controller.enqueue(enc.encode(`\n\n_${what}: ${TOOL_ERRORS[code] || code}._\n\n`));
+              const used = toolInputs.get(event.content_block.tool_use_id);
+              const detail = used ? toolInputNote(used.name, used.input) : "";
+              controller.enqueue(enc.encode(`\n\n_${what}: ${TOOL_ERRORS[code] || code}${detail}._\n\n`));
               lastLabel = "";
             } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
               controller.enqueue(enc.encode(event.delta.text));

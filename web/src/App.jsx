@@ -77,7 +77,7 @@ function About({ onClose }) {
       <h4>Version 1</h4>
       <ul>
         <li><a href={REPO} target="_blank" rel="noreferrer">GitHub repository</a> (agents in <code>.claude/agents/</code>, skills in <code>.claude/skills/</code>)</li>
-        <li><a href={`${REPO}/blob/main/docs/release-v1_rev02.md`} target="_blank" rel="noreferrer">Release notes</a>: build-team security review, tests and architecture</li>
+        <li><a href={`${REPO}/blob/main/docs/release-v1_rev03.md`} target="_blank" rel="noreferrer">Release notes</a>: build-team security review, tests and architecture</li>
         <li><a href={`${REPO}/blob/main/docs/expert-roster_rev01.md`} target="_blank" rel="noreferrer">Expert roster</a> and <a href={`${REPO}/blob/main/docs/agent-brains_rev00.md`} target="_blank" rel="noreferrer">models and personalities</a></li>
       </ul>
       <p className="muted small">The principal is a fictional example investor; the app holds no personal data. Research and education, not investment, legal or tax advice. Answers are billed to the owner's API key, so the app is password-protected.</p>

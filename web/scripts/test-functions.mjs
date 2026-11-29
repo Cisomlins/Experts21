@@ -1,24 +1,44 @@
 // Tests for netlify/functions/chat.mjs with a fake Claude client (no API key, no cost).
 import assert from "node:assert/strict";
+import { marked } from "marked";
 import { makeHandler } from "../netlify/functions/chat.mjs";
 
 const calls = [];
 let scriptedTools = null; // optional list of server tool names for the next streamed answer
 let scriptedBlocks = null; // optional raw content blocks (e.g. tool errors) for the next streamed answer
+let roundScript = null, roundIdx = 0; // optional per-round scripts: [{ uses, blocks, stop }]
+let scriptedUses = null; // optional server_tool_use blocks with streamed JSON input
 let planFails = false, factsFail = false;
 const fakeClient = {
   beta: { messages: { stream(params) {
     calls.push({ kind: "stream", params });
     const words = ["Hello ", "from ", params.model];
     const searching = params.tools && params.messages.at(-1).role === "user"; // first round of a web answer
+    const round = roundScript ? roundScript[Math.min(roundIdx++, roundScript.length - 1)] : null; // per-round script (pause_turn tests)
     return {
       async *[Symbol.asyncIterator]() {
+        if (round) {
+          for (const [i, u] of (round.uses || []).entries()) {
+            yield { type: "content_block_start", index: i, content_block: { type: "server_tool_use", id: u.id, name: u.name, input: {} } };
+            for (const partial_json of u.json) yield { type: "content_block_delta", index: i, delta: { type: "input_json_delta", partial_json } };
+            yield { type: "content_block_stop", index: i };
+          }
+          for (const block of round.blocks || []) yield { type: "content_block_start", index: 50, content_block: block };
+          yield { type: "content_block_delta", delta: { type: "text_delta", text: "ok" } };
+          return;
+        }
         if (searching) for (const name of scriptedTools || ["web_search"]) yield { type: "content_block_start", content_block: { type: "server_tool_use", name } };
+        // scriptedUses: [{ id, name, json: [partial strings] }] stream as start + input_json_delta + stop, keyed by index.
+        if (searching) for (const [i, u] of (scriptedUses || []).entries()) {
+          yield { type: "content_block_start", index: 100 + i, content_block: { type: "server_tool_use", id: u.id, name: u.name, input: {} } };
+          for (const partial_json of u.json) yield { type: "content_block_delta", index: 100 + i, delta: { type: "input_json_delta", partial_json } };
+          yield { type: "content_block_stop", index: 100 + i };
+        }
         if (searching) for (const block of scriptedBlocks || []) yield { type: "content_block_start", content_block: block };
         for (const w of words) yield { type: "content_block_delta", delta: { type: "text_delta", text: w } };
       },
       // A web answer pauses once (server-side pause_turn) and must be resumed.
-      finalMessage: async () => ({ stop_reason: searching ? "pause_turn" : "end_turn", content: [{ type: "text", text: "partial" }] }),
+      finalMessage: async () => ({ stop_reason: round ? round.stop : searching ? "pause_turn" : "end_turn", content: [{ type: "text", text: "partial" }] }),
     };
   } } },
   messages: { async create(params) { // the fact check (plain text, web search)
@@ -116,7 +136,7 @@ await test("web on: newest web tools with caps, web note, progress line, and pau
   const text = await r.text();
   const p = calls[0].params;
   assert.deepEqual(p.tools.map((x) => [x.type, x.max_uses]), [["web_search_20260209", 3], ["web_fetch_20250910", 2]]);
-  assert.equal(p.tools[1].max_content_tokens, 40_000, "long filings are cut to keep cost down");
+  assert.equal(p.tools[1].max_content_tokens, 80_000, "long filings are cut to keep cost down");
   assert.match(p.system[1].text, /Web access is ON/);
   assert.equal(p.system[0].cache_control.type, "ephemeral", "cached block unchanged");
   assert.match(text, /Searching the web/);
@@ -142,6 +162,61 @@ await test("failed searches and page reads are shown with the reason", async () 
   assert.match(text, /Search failed: limit for this answer reached/);
   assert.match(text, /Page read failed: that address was not in the search results/);
   assert.equal((text.match(/failed/g) || []).length, 2, "successful results add no line");
+});
+await test("failure lines show the query and the address, truncated and Markdown-safe", async () => {
+  const long = "a".repeat(200);
+  scriptedUses = [
+    { id: "s1", name: "web_search", json: ['{"que', 'ry": "PTAX 27/11/2026 site:bcb.gov.br"}'] },
+    { id: "f1", name: "web_fetch", json: ['{"url": "https://www.sec.gov/a_b/x*y`z.htm"}'] },
+    { id: "s2", name: "web_search", json: [JSON.stringify({ query: "line1\nline2 " + long })] },
+    { id: "s3", name: "web_search", json: ['{"query": "broken'] },
+  ];
+  scriptedBlocks = ["s1", "f1", "s2", "s3"].map((id) => ({ type: id.startsWith("f") ? "web_fetch_tool_result" : "web_search_tool_result", tool_use_id: id,
+    content: { type: "tool_result_error", error_code: "invalid_tool_input" } }))
+    .concat([{ type: "web_search_tool_result", tool_use_id: "unknown", content: { type: "x", error_code: "unavailable" } }]);
+  const text = await (await post({ mode: "expert", agent: "equities-analyst", web: true, messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  scriptedUses = null; scriptedBlocks = null;
+  assert.match(text, /_Search failed: invalid request \(query: "PTAX 27\/11\/2026 site\\:bcb\.gov\.br"\)\._/);
+  assert.match(text, /_Page read failed: invalid request \(address: "https\\:\/\/www\\\.sec\.gov\/a\\_b\/x\\\*y\\`z\.htm"\)\._/);
+  const trunc = text.match(/query: "(line1 line2 a+…)"/);
+  assert.ok(trunc, "newline became a space and the text is cut with an ellipsis");
+  assert.equal(trunc[1].length, 120 + 1, "120 characters plus the ellipsis");
+  assert.match(text, /_Search failed: invalid request\._/, "bad JSON: reason only");
+  assert.match(text, /_Search failed: tool unavailable right now\._/, "unknown id: reason only");
+});
+await test("failure lines render as plain text in marked: no link, no stray backslash", async () => {
+  scriptedUses = [
+    { id: "s1", name: "web_search", json: [JSON.stringify({ query: "[x](https://evil) <b>hi</b> www.evil.com john.doe@example.com mailto:a@b.co" })] },
+    { id: "f1", name: "web_fetch", json: [JSON.stringify({ url: "https://www.sec.gov/a_b/x*y`z.htm?q=1&r=2#frag" })] },
+  ];
+  scriptedBlocks = [
+    { type: "web_search_tool_result", tool_use_id: "s1", content: { type: "e", error_code: "invalid_tool_input" } },
+    { type: "web_fetch_tool_result", tool_use_id: "f1", content: { type: "e", error_code: "invalid_tool_input" } },
+  ];
+  const text = await (await post({ mode: "expert", agent: "equities-analyst", web: true, messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  scriptedUses = null; scriptedBlocks = null;
+  const lines = text.split("\n").filter((l) => /failed:/.test(l));
+  assert.equal(lines.length, 2);
+  for (const l of lines) {
+    const html = marked.parse(l);
+    assert.doesNotMatch(html, /<a[ >]/, "no link");
+    assert.doesNotMatch(html, /\\/, "no literal backslash");
+    assert.doesNotMatch(html, /<b>/, "no raw HTML");
+  }
+  assert.match(marked.parse(lines[0]), /\[x\]\(https:\/\/evil\)/, "shown as text");
+  assert.match(marked.parse(lines[0]), /john\.doe@example\.com mailto:a@b\.co/, "both addresses kept as plain text");
+  assert.match(marked.parse(lines[1]), /https:\/\/www\.sec\.gov\/a_b\/x\*y`z\.htm\?q=1/, "address shown as text");
+});
+await test("a pause_turn resume still finds the tool input from an earlier round", async () => {
+  roundScript = [
+    { uses: [{ id: "r1", name: "web_search", json: ['{"query": "PTAX ', '27/11/2026"}'] }], stop: "pause_turn" },
+    { blocks: [{ type: "web_search_tool_result", tool_use_id: "r1", content: { type: "e", error_code: "invalid_tool_input" } }], stop: "end_turn" },
+  ];
+  roundIdx = 0;
+  const text = await (await post({ mode: "expert", agent: "equities-analyst", web: true, messages: [{ role: "user", content: "hi" }] }, "secret")).text();
+  const used = roundIdx; roundScript = null;
+  assert.equal(used, 2, "two rounds ran");
+  assert.match(text, /_Search failed: invalid request \(query: "PTAX 27\/11\/2026"\)\._/);
 });
 await test("pages the tool actually opened are listed at the end of a web answer", async () => {
   scriptedBlocks = [

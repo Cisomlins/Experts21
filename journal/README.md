@@ -42,3 +42,4 @@ The office's record of recommendations and decisions, so they can be reviewed an
 | Date | Entry | Status | Review date |
 |---|---|---|---|
 | 2026-11-28 | [CDI to US Treasuries (test run)](2026-11-28-cdi-to-treasuries_rev00.md) | Draft; principal's decision pending | 2027-05-28 |
+| 2026-11-29 | [SpaceX revenue run rate (research only)](2026-11-29-spacex-run-rate_rev00.md) | Draft; information only, no decision | When Q4 2026 results are released |
