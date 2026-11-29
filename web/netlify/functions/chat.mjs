@@ -122,6 +122,20 @@ async function secJson(url, fetchImpl) {
   if (!r.ok) throw new Error(`SEC returned ${r.status} for ${url}`);
   return r.json();
 }
+// The earnings press release is exhibit 99.1, a separate file in the 8-K filing. EDGAR's filing index page
+// labels each document with its type, so read that label rather than guessing from file names.
+async function exhibit991(folder, accession, fetchImpl) {
+  const r = await fetchImpl(`${folder}${accession}-index.htm`, { headers: { "user-agent": SEC_UA(), accept: "text/html" } });
+  if (!r.ok) return null;
+  const html = await r.text();
+  for (const row of html.split(/<tr[\s>]/i)) {
+    if (!/>\s*EX-99\.1\s*</i.test(row)) continue;
+    const href = row.match(/href="([^"]+\.(?:htm|html|txt|pdf))"/i)?.[1];
+    if (href) return href.startsWith("http") ? href : `https://www.sec.gov${href.startsWith("/") ? "" : "/"}${href}`;
+  }
+  return null;
+}
+
 async function secLinks(tickers, fetchImpl) {
   if (!secTickers) {
     const list = await secJson("https://www.sec.gov/files/company_tickers.json", fetchImpl);
@@ -135,7 +149,7 @@ async function secLinks(tickers, fetchImpl) {
     const r = sub.filings?.recent || { form: [] };
     const link = (i) => {
       const folder = `https://www.sec.gov/Archives/edgar/data/${cik}/${r.accessionNumber[i].replace(/-/g, "")}/`;
-      return { date: r.filingDate[i], doc: folder + r.primaryDocument[i], folder };
+      return { date: r.filingDate[i], doc: folder + r.primaryDocument[i], folder, accession: r.accessionNumber[i] };
     };
     lines.push(`- ${t} = ${sub.name}, SEC CIK ${cik} (SEC ticker list and submissions feed, read ${today()})`);
     for (const form of ["10-Q", "10-K"]) {
@@ -143,7 +157,13 @@ async function secLinks(tickers, fetchImpl) {
       if (i >= 0) { const x = link(i); lines.push(`  - Latest ${form}, filed ${x.date}: ${x.doc}`); }
     }
     const e = r.form.findIndex((f, i) => f === "8-K" && String(r.items?.[i] || "").includes("2.02")); // item 2.02 = results
-    if (e >= 0) { const x = link(e); lines.push(`  - Latest earnings 8-K, filed ${x.date}: ${x.doc} (the release itself, exhibit 99.1, is in the filing folder ${x.folder})`); }
+    if (e >= 0) {
+      const x = link(e);
+      const release = await exhibit991(x.folder, x.accession, fetchImpl).catch(() => null);
+      lines.push(release
+        ? `  - Earnings press release (exhibit 99.1 of the 8-K filed ${x.date}; the release has the figures, the 8-K cover does not): ${release}`
+        : `  - Latest earnings 8-K, filed ${x.date}: ${x.doc} (the release itself, exhibit 99.1, is in the filing folder ${x.folder})`);
+    }
   }
   return lines.join("\n");
 }

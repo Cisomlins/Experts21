@@ -57,6 +57,7 @@ button { font: inherit; cursor: pointer; }
 .link { background: none; border: none; color: var(--accent); padding: 4px 0; font-size: 13px; }
 .brief { white-space: pre-wrap; font-size: 13px; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; margin: 4px 0 8px; }
 .md { overflow-x: auto; }
+.md a, .md code { overflow-wrap: anywhere; } /* long SEC links wrap instead of scrolling sideways */
 .md table { border-collapse: collapse; margin: 8px 0; font-size: 13.5px; }
 .md th, .md td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
 .md p { margin: 6px 0; } .md h1, .md h2, .md h3 { font-size: 15.5px; margin: 12px 0 4px; }

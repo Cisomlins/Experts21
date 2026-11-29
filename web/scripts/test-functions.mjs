@@ -49,6 +49,9 @@ const fakeFetch = async (url, opts) => {
     filingDate: ["2026-11-10", "2026-11-05", "2026-10-20", "2026-05-01"],
     accessionNumber: ["0001-26-000004", "0001-26-000003", "0001-26-000002", "0001-26-000001"],
     primaryDocument: ["a.htm", "q3.htm", "er.htm", "s1.htm"] } } }) };
+  if (url.endsWith("0001-26-000002-index.htm")) return { ok: true, text: async () => `<table><tr><th>Seq</th><th>Type</th></tr>
+    <tr><td>1</td><td><a href="/Archives/edgar/data/1181412/000126000002/er.htm">er.htm</a></td><td>8-K</td></tr>
+    <tr><td>2</td><td><a href="/Archives/edgar/data/1181412/000126000002/spaceexplorationtechnologi.htm">spaceexplorationtechnologi.htm</a></td><td>EX-99.1</td></tr></table>` };
   return { ok: false, status: 404 };
 };
 const handler = makeHandler(() => fakeClient, fakeFetch);
@@ -203,7 +206,8 @@ await test("SEC links: CIK from the SEC ticker list, latest 10-Q and earnings 8-
   const plan = JSON.parse(await (await post({ mode: "plan", question: "SpaceX run rate?", web: true }, "secret")).text());
   assert.match(plan.facts, /SEC CIK 1181412/);
   assert.match(plan.facts, /Latest 10-Q, filed 2026-11-05: https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/1181412\/000126000003\/q3\.htm/);
-  assert.match(plan.facts, /Latest earnings 8-K, filed 2026-10-20: .*\/000126000002\/er\.htm/, "skips the newer non-earnings 8-K");
+  assert.match(plan.facts, /Earnings press release \(exhibit 99\.1 of the 8-K filed 2026-10-20[^)]*\): https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/1181412\/000126000002\/spaceexplorationtechnologi\.htm/,
+    "skips the newer non-earnings 8-K and links exhibit 99.1 by its EDGAR type label");
   assert.match(plan.facts, /ZZZZ: not in the SEC ticker list/);
   assert.ok(secCalls.every((c) => c.ua && !/@/.test(c.ua)), "default User-Agent sent, with no personal email");
 });
