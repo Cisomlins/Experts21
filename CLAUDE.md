@@ -150,6 +150,10 @@ One file per recommendation or decision (`YYYY-MM-DD-<topic>_rev00.md`), saved o
 
 Agents packaged as standalone Claude skills for upload to a Claude account (Customize → Skills). Built with `python3 scripts/export_agent_skill.py <agent> <skill-name> <rev>`; see `exports/README.md`. Current: `marina-equities-analyst_rev01.zip`.
 
+## Calling an agent from code (`sdk/`)
+
+`sdk/ask-marina.mjs` asks Marina (`equities-analyst`) a question with the Claude Agent SDK, loading her from `.claude/agents/`. `npm run check` proves she loads without a model call; real questions need `ANTHROPIC_API_KEY` in the environment (never in a file). See `sdk/README.md`.
+
 ## Conventions
 
 - **Docs versioning:** never overwrite a doc. Save a new `_revNN` file and update `docs/README.md` to point to it.
