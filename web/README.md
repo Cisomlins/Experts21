@@ -1,6 +1,6 @@
 # Experts21 web app
 
-A web page where you can talk to any of the 31 experts, or ask the whole team. The page is a React app built with Vite. The only code that talks to Claude is a Netlify Function, `netlify/functions/chat.mjs`, so your API key stays on Netlify's servers and never reaches the browser.
+A web page where you can talk to any of the 32 experts, or ask the whole team. The page is a React app built with Vite. The only code that talks to Claude is a Netlify Function, `netlify/functions/chat.mjs`, so your API key stays on Netlify's servers and never reaches the browser.
 
 > Research and education, not investment, legal or tax advice. The "principal" is a fictional example investor (public academic project).
 
@@ -78,3 +78,8 @@ npm test
 | `src/App.jsx`, `src/api.js`, `src/md.js`, `src/styles.css` | The page |
 | `src/Office.jsx` | The office floor plan: desks, live monitors, flying speech bubbles, desk drawer |
 | `../netlify.toml` | Netlify build settings |
+
+## Office view and feedback (added 2026-12-05)
+
+- **Office view:** a light, glass-style floor (plain CSS 3D, no extra libraries). When Clara calls experts into a team run, their monitors move from their desks to the **operations room**, light up while they work, and stay there until the next run. Motion is switched off for visitors who set "reduce motion" in their system.
+- **Improve the team:** under a finished run (Report tab) there is a feedback box. It sends the run and your feedback to Iris (`self-improvement-analyst`), who writes an improvement proposal you can copy or download. The app stores nothing and cannot change the agents: the owner approves the proposal and asks `@agent-agent-builder` to apply it in Claude Code. Each proposal is one Opus call on the owner's API key.

@@ -74,7 +74,7 @@ function toolInputNote(name, input) {
   t = t.replace(/www\./gi, (m) => m.slice(0, -1) + "\\."); // marked also links bare www. addresses
   return ` (${name === "web_search" ? "query" : "address"}: "${t}")`;
 }
-const PLANNABLE = Object.keys(TEAM).filter((n) => !["orchestrator", "agent-builder"].includes(n));
+const PLANNABLE = Object.keys(TEAM).filter((n) => !["orchestrator", "agent-builder", "self-improvement-analyst"].includes(n));
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
