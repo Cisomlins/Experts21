@@ -97,7 +97,7 @@ Limits, enforced by the function: it edits only `.claude/agents/*.md` and `.clau
 **One-time setup** (the buttons show "not set up" until both exist):
 
 1. On GitHub: Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token. Repository access: **Only select repositories** → this repository. Permissions: **Contents: Read and write** and **Pull requests: Read and write**. Copy the token.
-2. On Netlify: Site configuration → Environment variables → add `GITHUB_TOKEN` (the token; mark it secret) and `OWNER_PASSWORD` (a new password, different from `APP_PASSWORD`). Give both the scopes "Production" and "Deploy Previews" if you want to use the buttons on previews.
+2. On Netlify: Site configuration → Environment variables → add `GITHUB_TOKEN` (the token; mark it secret) and `OWNER_PASSWORD` (a new password, different from `APP_PASSWORD`). Tick "Contains secret values" on both. Netlify then asks for a value per deploy context: enter the same value under **Production** and under **Deploy Previews** (the second is needed only to use the buttons on preview links); "Branch deploys" can stay empty. Under scopes, **Functions** must be ticked.
 3. Trigger a new deploy so the function sees the variables.
 
 Optional: `GITHUB_REPO` (default `Cisomlins/Experts21`) if the repository is renamed or copied.
