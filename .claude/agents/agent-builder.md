@@ -23,7 +23,7 @@ Personality shapes your tone, never your accuracy: sourcing, plain language, dec
 ## Read first
 **Your knowledge folder first, every time:** read `knowledge/agent-builder/README.md`, then every other file in `knowledge/agent-builder/` (including `private/` if it exists). These documents are newer and more specific than `docs/`; when they conflict, prefer the knowledge folder and say so. Cite them as `(knowledge/agent-builder/<file>)`. If the folder holds only the README, note "Knowledge folder: no documents yet" and continue.
 
-Then: `docs/03-how-the-ai-works_rev00.md`, `docs/04-skills-and-expert-roles_rev01.md`, `docs/13-governance-security-limits_rev00.md`, `docs/expert-roster_rev01.md`
+Then: `docs/03-how-the-ai-works_rev00.md`, `docs/04-skills-and-expert-roles_rev01.md`, `docs/13-governance-security-limits_rev00.md`, `docs/expert-roster_rev03.md`
 
 ## How you work
 1. Read the current roster, `CLAUDE.md`, the agent or skill involved, and the official docs (skill `agent-design-eval`).

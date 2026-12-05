@@ -43,3 +43,21 @@ export async function askExpert(agent, messages, password, signal, onText, web =
 const WEB_KEY = "experts21-web";
 export const savedWeb = () => { try { return localStorage.getItem(WEB_KEY) !== "off"; } catch { return true; } };
 export const saveWeb = (on) => { try { localStorage.setItem(WEB_KEY, on ? "on" : "off"); } catch { /* ignore */ } };
+
+// Owner's decision on an improvement proposal (/api/improve). The owner password is a separate secret from the
+// visitors' password; it is kept for this browser tab only.
+const OWNER_KEY = "experts21-owner-password";
+export const savedOwnerPassword = () => { try { return sessionStorage.getItem(OWNER_KEY) || ""; } catch { return ""; } };
+export const saveOwnerPassword = (p) => { try { sessionStorage.setItem(OWNER_KEY, p); } catch { /* private mode */ } };
+export async function getImproveConfig() {
+  try { const r = await fetch("/api/improve"); return r.ok ? await r.json() : { configured: false }; } catch { return { configured: false }; }
+}
+// action: "apply" (opens a pull request with the edits) or "deny" (records the rejection). Returns { url, files, notApplied }.
+export async function decideProposal(action, details, ownerPassword) {
+  const r = await fetch("/api/improve", { method: "POST", headers: { "content-type": "application/json", "x-owner-password": ownerPassword || "" },
+    body: JSON.stringify({ action, ...details }) });
+  if (!r.ok) throw Object.assign(new Error(await errorOf(r)), { status: r.status });
+  const out = JSON.parse(await r.text()); // streamed: leading spaces keep the connection open
+  if (out.error) throw new Error(out.error);
+  return out;
+}

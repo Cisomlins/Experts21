@@ -5,8 +5,8 @@ description: "Write and improve agent definitions, skills, permissions and test 
 
 # agent-design-eval (S28)
 
-**Used by:** `agent-builder`, `agent-architect`, `prompt-eval-engineer`, `security-privacy-engineer`
-**Source docs:** `docs/03-how-the-ai-works_rev00.md`, `docs/04-skills-and-expert-roles_rev01.md`, `docs/13-governance-security-limits_rev00.md`, `docs/expert-roster_rev01.md`
+**Used by:** `agent-builder`, `self-improvement-analyst`, `agent-architect`, `prompt-eval-engineer`, `security-privacy-engineer`
+**Source docs:** `docs/03-how-the-ai-works_rev00.md`, `docs/04-skills-and-expert-roles_rev01.md`, `docs/13-governance-security-limits_rev00.md`, `docs/expert-roster_rev03.md`
 
 ## Procedure
 1. Read the official docs before changing formats: https://code.claude.com/docs/en/sub-agents and https://code.claude.com/docs/en/skills.

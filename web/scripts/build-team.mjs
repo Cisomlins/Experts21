@@ -16,7 +16,7 @@ const KNOWLEDGE_CAP = { opus: 100_000, sonnet: 250_000, haiku: 250_000 };
 const DOCS_CAP = 80_000;       // characters of research docs per agent
 
 const GROUPS = [
-  ["Coordination", ["orchestrator", "agent-builder"]],
+  ["Coordination", ["orchestrator", "agent-builder", "self-improvement-analyst"]],
   ["Investment", ["chief-investment-officer", "equities-analyst", "fixed-income-analyst", "real-estate-analyst",
     "private-markets-analyst", "commodities-energy-analyst", "digital-assets-analyst", "fx-strategist", "quant-portfolio-analyst"]],
   ["Research, risk & challenge", ["macro-economist", "geopolitical-analyst", "risk-officer", "red-team"]],

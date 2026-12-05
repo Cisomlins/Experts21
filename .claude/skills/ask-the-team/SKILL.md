@@ -14,7 +14,7 @@ Runs in the **main session** (not as a subagent), because only the main session 
 - Follow `CLAUDE.md`: the principal is a **fictional example investor**, and the decision-rights table applies. Nothing is executed and nothing is final without the principal's approval.
 - Start every expert with the Agent tool, using the expert's name as `subagent_type`. Don't pass `model`; each agent file sets its own.
 - Each expert starts with no memory of this conversation. Every brief must contain the full question, the facts given, the assumptions, and exactly what to return.
-- Cap: at most 2 rounds and about 10 expert runs per question, unless the user asks for more.
+- Cap: at most 2 rounds (the wave-1 answers and one reconcile round) and about 12 expert runs per question, unless the user asks for more.
 - Never write an expert's view yourself and present it as theirs. If an expert run fails, say so and mark what you filled in.
 
 ## Steps
@@ -46,19 +46,24 @@ Your task: <the narrow part for this expert>
 Return (max ~350 words): your view with probabilities where relevant, key numbers computed with a tool, top risks, what would change your view, sources with dates, and any "HANDOFF → <agent>: <question>" lines.
 ```
 
+### 3b. Reconcile round (one round only, when two or more specialists answered)
+List every HANDOFF line and every contradiction or overlap between the wave-1 answers. Send each affected expert, in one message with several Agent calls, a short brief quoting the others' relevant findings, and ask for a revision of at most 150 words: confirm, correct or explain the disagreement. Keep the first drafts and pass both on. Report unresolved disagreements as dissent; do not average them away. If nothing overlaps or conflicts, skip this step and say so in the process notes.
+
 ### 4. Wave 2: challenge in parallel
 For any material decision (an allocation change, a purchase, a structure, anything hard to undo), send the wave-1 findings to these two together, in one message:
 - `risk-officer`: risk measures, IPS limits, stress result; **APPROVE / APPROVE WITH CONDITIONS / VETO** with reasons.
 - `red-team`: pre-mortem, the opposite case, ranked objections, kill criteria.
 
-Route any important HANDOFF lines to their named expert in this wave.
+Route any HANDOFF lines the reconcile round left open to their named expert in this wave.
+
+If the answer will contain probability forecasts or a proposed decision-journal entry, run `red-team` for a short pre-mortem of those forecasts even when the question is research only.
 
 ### 5. Wave 3: synthesis
 Send everything to `chief-investment-officer` to write the memo (skill `memo-writing`, file 06 §6.5). The memo must keep the Risk Officer's verdict and the Red Team's dissent visible.
 
 ### 6. Deliver
 Return the CIO's memo, followed by:
-- **Experts consulted:** each expert by first name and agent (for example "Helena (`risk-officer`)"), the wave it ran in, and a one-line finding. Names are in `docs/agent-brains_rev00.md`.
+- **Experts consulted:** each expert by first name and agent (for example "Helena (`risk-officer`)"), the wave it ran in, and a one-line finding. Names are in `docs/agent-brains_rev01.md`.
 - **Process notes:** anything that failed or was filled in.
 - **Decision needed from the principal**, and the questions for licensed professionals.
 
