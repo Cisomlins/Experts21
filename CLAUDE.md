@@ -21,7 +21,7 @@ This is research and education, **not** investment, legal or tax advice. Tax and
 
 ## How to use the team
 
-**Ask the whole team** with the `/ask-the-team` skill. It picks the experts and runs them as separate agents in three waves: specialists, then `risk-officer` and `red-team`, then `chief-investment-officer` writes one combined memo.
+**Ask the whole team** with the `/ask-the-team` skill. It picks the experts and runs them as separate agents in waves: specialists, one reconcile round in which they see each other's findings and revise once, then `risk-officer` and `red-team`, then `chief-investment-officer` writes one combined memo.
 
 ```
 /ask-the-team Should the example investor move 20% of the portfolio from CDI to US Treasuries? Fictional facts: ...
@@ -48,11 +48,11 @@ Why a skill and not `@agent-orchestrator`: in Claude Code cloud sessions a subag
 @agent-agent-builder Add an agent for agribusiness land investments, reusing existing skills where possible.
 ```
 
-For any material investment decision, `/ask-the-team` and the orchestrator always bring in `chief-investment-officer` (synthesis), `risk-officer` (sign-off or veto) and `red-team` (dissent).
+For any material investment decision, `/ask-the-team` and the orchestrator always bring in `chief-investment-officer` (synthesis), `risk-officer` (sign-off or veto) and `red-team` (dissent). `red-team` also joins research-only runs whose answer contains probability forecasts or a proposed decision-journal entry.
 
 ## The team
 
-Roster IDs match `docs/expert-roster_rev02.md`. Priority: **MVP** = the core build (file 04); Phase 2 and Phase 3 follow it.
+Roster IDs match `docs/expert-roster_rev03.md`. Priority: **MVP** = the core build (file 04); Phase 2 and Phase 3 follow it.
 
 ### Coordination
 | Agent | ID | Job | Priority |
@@ -165,7 +165,7 @@ Agents packaged as standalone Claude skills for upload to a Claude account (Cust
 
 ## Web app (`web/`, deployed on Netlify)
 
-A React page to talk to any expert or the whole team. The only Claude API call is the Netlify Function `web/netlify/functions/chat.mjs` (key in Netlify's `ANTHROPIC_API_KEY`; visitors need `APP_PASSWORD`). Each build reads `.claude/`, `knowledge/` and `docs/` to rebuild every expert's prompt, so a push to `main` updates the app. A "Use the web" checkbox (on by default) lets the expert, or the wave-1 specialists in a team run, use Anthropic-hosted web search and fetch (max 3 searches and 2 pages each); checkers run after the specialists, on their answers. The Office view is a light, glass-style floor with 3D monitors: experts called into a run move from their desks to the operations room. Under a finished run, a feedback box sends the run and the visitor's feedback to `self-improvement-analyst` (Iris), who returns a proposal to copy or download; nothing is stored or changed by the app. Build settings are in `netlify.toml`; deploy steps in `web/README.md`.
+A React page to talk to any expert or the whole team. The only Claude API call is the Netlify Function `web/netlify/functions/chat.mjs` (key in Netlify's `ANTHROPIC_API_KEY`; visitors need `APP_PASSWORD`). Each build reads `.claude/`, `knowledge/` and `docs/` to rebuild every expert's prompt, so a push to `main` updates the app. A "Use the web" checkbox (on by default) lets the expert, or the wave-1 specialists in a team run, use Anthropic-hosted web search and fetch (max 3 searches and 2 pages each); checkers run after the specialists, on their answers. The Office view is a light, glass-style floor with 3D monitors: experts called into a run move from their desks to the operations room. Under a finished run, a feedback box sends the run and the visitor's feedback to `self-improvement-analyst` (Iris), who returns a proposal. The owner (separate `OWNER_PASSWORD`) can then **Approve** it, which makes the Netlify Function `web/netlify/functions/improve.mjs` write the edits to the agent and skill files on a new branch and open a pull request (using `GITHUB_TOKEN`), or **Reject** it, which opens a pull request that only records the rejection in `knowledge/self-improvement-analyst/`. Nothing reaches `main` until the owner merges; the function can never edit an agent's tools, decision rights or shared rules, Iris's own file, or the two safety skills. Build settings are in `netlify.toml`; deploy steps in `web/README.md`.
 
 ## Conventions
 

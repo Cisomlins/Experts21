@@ -251,6 +251,15 @@ footer { padding: 4px 20px 10px; }
 .btn-ghost { background: var(--glass-strong); color: var(--accent); border: 1px solid var(--line); border-radius: 14px; padding: 7px 14px; font-weight: 600; }
 .btn-ghost:hover { border-color: var(--accent); }
 
+.decide { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--line); }
+.decide input { font: inherit; padding: 7px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--glass-strong); color: inherit; }
+.decide input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(79, 91, 213, .16); }
+.btn-yes { background: linear-gradient(135deg, #12805a, #0f6b6b); box-shadow: 0 6px 16px rgba(18, 128, 90, .3); }
+.btn-no { color: var(--error); }
+.btn-ghost:disabled { opacity: .5; cursor: default; }
+.verdict { background: rgba(23, 166, 115, .1); border: 1px solid color-mix(in srgb, var(--done) 45%, transparent); border-radius: 14px; padding: 6px 12px; }
+.verdict a { color: var(--accent); font-weight: 600; }
+
 /* About panel */
 .about a { color: var(--accent); }
 .about ul { padding-left: 18px; }

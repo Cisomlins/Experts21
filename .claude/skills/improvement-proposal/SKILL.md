@@ -6,7 +6,7 @@ description: "Turn a finished answer or team run plus the principal's feedback i
 # improvement-proposal (S29)
 
 **Used by:** `self-improvement-analyst`
-**Source docs:** `docs/03-how-the-ai-works_rev00.md`, `docs/13-governance-security-limits_rev00.md` (§1.1 decision rights, §6.3 quality scorecard), `docs/expert-roster_rev02.md`, `docs/agent-brains_rev01.md`
+**Source docs:** `docs/03-how-the-ai-works_rev00.md`, `docs/13-governance-security-limits_rev00.md` (§1.1 decision rights, §6.3 quality scorecard), `docs/expert-roster_rev03.md`, `docs/agent-brains_rev01.md`
 
 ## Inputs (both required)
 1. **What was built:** the question, the plan, each expert's answer, the final memo.

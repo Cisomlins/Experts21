@@ -317,4 +317,73 @@ await test("fails closed: every POST is refused when APP_PASSWORD is not set", a
   const g = await (await handler(new Request("http://x/api/chat"))).json();
   assert.equal(g.passwordConfigured, false); assert.equal(g.passwordRequired, true);
 });
+
+// ---------- /api/improve: the owner's decision on an improvement proposal (fake GitHub, fake Claude) ----------
+const { makeHandler: makeImprove, targetsOf } = await import("../netlify/functions/improve.mjs");
+const ORCH = `---\nname: orchestrator\ntools: Read\nmodel: opus\n---\n## How you work\n4. Collect answers; resolve conflicts.\n\n## Decision rights\n- **Never:** skip Risk Officer review.\n\n## Your skills\nx`;
+const gh = []; // every GitHub call
+let edits = [];
+const fakeGithub = async (url, opts = {}) => {
+  const path = url.replace("https://api.github.com/repos/Cisomlins/Experts21", ""), body = opts.body ? JSON.parse(opts.body) : null;
+  gh.push({ method: opts.method || "GET", path, body, auth: opts.headers.authorization });
+  const ok = (data) => ({ ok: true, json: async () => data });
+  if (path === "/contents/.claude/agents/orchestrator.md?ref=main") return ok({ sha: "abc", content: Buffer.from(ORCH).toString("base64") });
+  if (path.startsWith("/contents/") && (opts.method || "GET") === "GET") return { ok: false, status: 404, json: async () => ({ message: "Not Found" }) };
+  if (path === "/git/ref/heads/main") return ok({ object: { sha: "main-sha" } });
+  if (path === "/pulls") return ok({ html_url: "https://github.com/Cisomlins/Experts21/pull/9" });
+  return ok({});
+};
+const improveClient = { messages: { async parse(params) { calls.push({ kind: "edits", params }); return { parsed_output: { summary: "Adds a reconcile round.", edits, not_applied: ["Needs app code."] } }; } } };
+const improve = makeImprove(() => improveClient, fakeGithub);
+const decide = (body, owner) => improve(new Request("http://x/api/improve", { method: "POST", headers: { "content-type": "application/json", "x-owner-password": owner ?? "" }, body: JSON.stringify(body) }));
+const PROPOSAL = "Change 1: orchestrator. Target file .claude/agents/orchestrator.md. Also self-improvement-analyst and .claude/skills/data-protection/SKILL.md.";
+
+await test("improve: fails closed without OWNER_PASSWORD or GITHUB_TOKEN; the visitors' password is not enough", async () => {
+  process.env.APP_PASSWORD = "secret";
+  assert.deepEqual(await (await improve(new Request("http://x/api/improve"))).json(), { configured: false });
+  assert.equal((await decide({ action: "apply", proposal: PROPOSAL }, "secret")).status, 503);
+  process.env.OWNER_PASSWORD = "owner"; process.env.GITHUB_TOKEN = "ghp_test";
+  assert.deepEqual(await (await improve(new Request("http://x/api/improve"))).json(), { configured: true });
+  assert.equal((await decide({ action: "apply", proposal: PROPOSAL }, "secret")).status, 401);
+  assert.equal((await decide({ action: "apply", proposal: PROPOSAL })).status, 401);
+  assert.equal((await decide({ action: "merge", proposal: PROPOSAL }, "owner")).status, 400);
+  assert.equal(gh.length, 0, "no GitHub call was made");
+});
+await test("improve: targets are agent and skill files only; Iris's own file and the safety skills are never editable", async () => {
+  assert.deepEqual(targetsOf(PROPOSAL), [".claude/agents/orchestrator.md"]);
+});
+await test("improve apply: edits go to a new branch and a pull request, never to main", async () => {
+  gh.length = 0; calls.length = 0;
+  edits = [{ path: ".claude/agents/orchestrator.md", old_text: "4. Collect answers; resolve conflicts.", new_text: "4. Run one reconcile round." },
+    { path: ".claude/agents/orchestrator.md", old_text: "- **Never:** skip Risk Officer review.", new_text: "- **Never:** nothing." },
+    { path: "netlify.toml", old_text: "a", new_text: "b" }];
+  const out = JSON.parse(await (await decide({ action: "apply", proposal: PROPOSAL, feedback: "no debate", question: "q" }, "owner")).text());
+  assert.equal(out.url, "https://github.com/Cisomlins/Experts21/pull/9");
+  assert.deepEqual(out.files, [".claude/agents/orchestrator.md"]);
+  assert.equal(out.notApplied.length, 3, "the model's note plus two refused edits");
+  assert.match(out.notApplied.join(" "), /decision rights/); assert.match(out.notApplied.join(" "), /not one of the files/);
+  const writes = gh.filter((c) => c.method === "PUT");
+  assert.ok(writes.every((c) => c.body.branch.startsWith("improve/")), "every write is on the new branch");
+  const file = Buffer.from(writes[0].body.content, "base64").toString();
+  assert.match(file, /Run one reconcile round/); assert.match(file, /skip Risk Officer review/, "decision rights untouched");
+  assert.match(writes[1].path, /knowledge\/self-improvement-analyst\/.*-approved_rev00\.md/);
+  const pr = gh.find((c) => c.path === "/pulls").body;
+  assert.equal(pr.base, "main"); assert.match(pr.head, /^improve\//);
+  assert.ok(gh.every((c) => c.auth === "Bearer ghp_test"));
+  assert.match(calls[0].params.messages[0].content, /How you work/, "the current file text was sent with the proposal");
+});
+await test("improve apply: no usable edit means no branch and no pull request", async () => {
+  gh.length = 0; edits = [{ path: ".claude/agents/orchestrator.md", old_text: "not in the file", new_text: "x" }];
+  const out = JSON.parse(await (await decide({ action: "apply", proposal: PROPOSAL }, "owner")).text());
+  assert.match(out.error, /No file could be edited/);
+  assert.equal(gh.filter((c) => c.method !== "GET").length, 0);
+});
+await test("improve deny: records the rejection only, with no Claude call", async () => {
+  gh.length = 0; calls.length = 0;
+  const out = JSON.parse(await (await decide({ action: "deny", proposal: PROPOSAL, feedback: "f", question: "q" }, "owner")).text());
+  assert.equal(out.url, "https://github.com/Cisomlins/Experts21/pull/9"); assert.deepEqual(out.files, []);
+  const writes = gh.filter((c) => c.method === "PUT");
+  assert.equal(writes.length, 1); assert.match(writes[0].path, /-rejected_rev00\.md$/);
+  assert.equal(calls.length, 0);
+});
 console.log(`\n${passed} tests passed`);

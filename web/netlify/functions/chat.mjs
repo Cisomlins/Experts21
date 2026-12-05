@@ -240,7 +240,7 @@ Web access is OFF: the specialists can only use their files and research docs.
 `}
 Return JSON with:
 - summary: 1-3 sentences, in your voice, saying which experts you are bringing in and why.
-- decision: true if this is a material decision (an allocation change, a purchase or sale, a structure, anything hard to undo); then risk-officer and red-team will review and chief-investment-officer will write the memo automatically, so do not list those three. False for explanations or research questions.
+- decision: true if this is a material decision (an allocation change, a purchase or sale, a structure, anything hard to undo); then risk-officer and red-team will review and chief-investment-officer will write the memo automatically, so do not list those three. False for explanations or research questions; but if a research answer will contain probability forecasts or a proposed decision-journal entry, list red-team among the experts with a brief to run a short pre-mortem of those forecasts (it runs after the specialists, on their answers).
 - experts: the fewest specialists needed (2 to 5). A fact-checker you list (forensic-analyst) runs after the others and receives their answers to check, so brief it to verify their figures, each with a narrow brief that restates the full question, the facts given, labelled assumptions, and exactly what to return (max ~400 words, with sources and any "HANDOFF -> agent: question" lines). Each expert starts with no memory of this conversation.
 
 Choose only from these agent names:

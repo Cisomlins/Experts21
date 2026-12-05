@@ -23,7 +23,9 @@ function deskState(run, agent) {
   const steps = run.steps.filter((s) => s.agent === agent);
   const step = steps[steps.length - 1];
   if (!step) return { status: agent === "orchestrator" && run.plan ? "done" : "idle" };
-  return { status: step.status, step, final: step.final };
+  // An expert who answered and then revised in the reconcile round: show both in the drawer.
+  const text = steps.length > 1 ? steps.map((x) => x.text).filter(Boolean).join("\n\n---\n**Reconcile round:**\n\n") : step.text;
+  return { status: step.status, step: { ...step, text, brief: steps[0].brief }, final: step.final };
 }
 
 // Everyone called into this run, in order of appearance: they sit in the operations room.
